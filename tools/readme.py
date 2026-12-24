@@ -28,9 +28,9 @@ README = ROOT / "README.md"
 
 def layers() -> str:
     """Two columns only, because a phone has room for no more."""
-    rules = config.load()
+    weights = config.load().composite.weights
     rows = [
-        f"| **{LAYERS[name][0]}**<br>{rules.composite.weights[name]:g} points<br>{ROCKS[name].name} "
+        f"| **{LAYERS[name][0]}**<br>{weights[name]:g} points<br>{ROCKS[name].name} "
         f"| {LAYERS[name][1]} {KEY[name]} |"
         for name in reversed(config.LAYER_NAMES)
     ]
