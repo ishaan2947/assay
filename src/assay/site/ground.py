@@ -8,7 +8,8 @@ grains thin out on the way down and the strike bar usually has nothing beneath i
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections import Counter
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from html import escape
 
@@ -54,9 +55,57 @@ class Layout:
 
 LAYOUTS = (
     Layout("wide", 1440, 330, 7.7, 4.4, 3.9, 19, 1.05, 10),
-    Layout("medium", 860, 270, 7.2, 4.1, 4.0, 18, 0.8, 5),
+    Layout("medium", 860, 300, 7.2, 4.1, 4.0, 18, 0.8, 5),
     Layout("narrow", 400, 0, 5.3, 3.1, 3.7, 16, 0.6, 3),
 )
+
+
+@dataclass(frozen=True, slots=True)
+class Box:
+    """A rectangle on the drawing, used to keep lettering clear of everything else."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+
+    def holds(self, x: float, y: float) -> bool:
+        return self.x0 < x < self.x1 and self.y0 < y < self.y1
+
+    def touches(self, other: Box) -> bool:
+        across = self.x0 < other.x1 and other.x0 < self.x1
+        return across and self.y0 < other.y1 and other.y0 < self.y1
+
+
+@dataclass(frozen=True, slots=True)
+class Label:
+    words: str
+    x: float
+    foot: float
+    size: float
+    colour: str
+
+    @property
+    def box(self) -> Box:
+        end = self.x + width(self.words, self.size)
+        return Box(self.x, self.foot - self.size * 0.8, end, self.foot + 2)
+
+
+@dataclass(frozen=True, slots=True)
+class Stone:
+    """A finalist in the ground, at the depth of its grade."""
+
+    finalist: Finalist
+    x: float
+    y: float
+
+    @property
+    def colour(self) -> str:
+        return GOLD if self.finalist.struck else PAINT
+
+    @property
+    def box(self) -> Box:
+        return Box(self.x - 13, self.y - 13, self.x + 13, self.y + 13)
 
 
 def _dots(points: Sequence[tuple[float, float]], colours: Sequence[str], size: float) -> str:
@@ -85,9 +134,10 @@ class _Bed:
     That leaves no rows or streaks which might look like a pattern in the data.
     """
 
-    _CELL, _OFFERS = 10.0, 6
+    _CELL, _OFFERS, _TRIES = 10.0, 6, 60
 
-    def __init__(self) -> None:
+    def __init__(self, avoid: Sequence[Box] = ()) -> None:
+        self._avoid = [Box(b.x0 - 3, b.y0 - 3, b.x1 + 3, b.y1 + 3) for b in avoid]
         self.grains: list[tuple[float, float]] = []
         self._cells: dict[tuple[int, int], list[tuple[float, float]]] = {}
 
@@ -104,8 +154,14 @@ class _Bed:
     def lay(self, rng: Stream, count: int, x0: float, x1: float, y0: float, y1: float) -> None:
         """Add exactly ``count`` grains inside a box."""
         for _ in range(count):
-            offers = [(rng.between(x0, x1), rng.between(y0, y1)) for _ in range(self._OFFERS)]
-            grain = max(offers, key=lambda place: self._clearance(*place))
+            offers: list[tuple[float, float]] = []
+            for _ in range(self._TRIES):
+                place = rng.between(x0, x1), rng.between(y0, y1)
+                if not any(box.holds(*place) for box in self._avoid):
+                    offers.append(place)
+                    if len(offers) == self._OFFERS:
+                        break
+            grain = max(offers or [place], key=lambda place: self._clearance(*place))
             self.grains.append(grain)
             cell = int(grain[0] / self._CELL), int(grain[1] / self._CELL)
             self._cells.setdefault(cell, []).append(grain)
@@ -167,19 +223,32 @@ def picture(run: Run, bar: float, layout: Layout) -> str:
     body: list[str] = []
     label_room = 0.0 if left else layout.letter + 12
 
-    y = ground
     grain_left = float(left or 14)
+
+    def depth_for(count: int) -> float:
+        needed = max(8, count * layout.pitch**2 / (w - grain_left - 14))
+        return max(layout.letter + 14, needed + label_room + 14)
+
+    away = [
+        (key, count, why, colour, depth_for(count))
+        for key, why, colour in OVERBURDEN
+        if (count := run.turned_away.get(key, 0))
+    ]
+    top = ground + sum(depth for *_, depth in away)
+    ruler, field = (96.0, float(left)) if left else (54.0, 72.0)
+    bar_y = top + bar * layout.per_point
+    stones = lay_stones(run.finalists, layout, top, field)
+    labels = label_stones(stones, layout, f"strike bar {bar:g}", bar_y, ruler)
+    # Nothing may hide a grain. They can move sideways, because only their depth says anything.
+    string = [drill_string(stones[0])] if stones else []
+
+    y = ground
     surface = _wavy(rng.fork("surface"), y, w, 3)
     edge = surface
-    for key, why, colour in OVERBURDEN:
-        count = run.turned_away.get(key, 0)
-        if not count:
-            continue
-        needed = count * layout.pitch**2 / (w - grain_left - 14)
-        depth = max(layout.letter + 14, needed + label_room + 10)
+    for key, count, why, colour, depth in away:
         body.append(f'<path fill="{colour}" d="M{edge}V{num(y + depth + 12)}H0z"/>')
-        inner = (y + 8 + label_room, y + depth - 2)
-        bed = _Bed()
+        inner = (y + 8 + label_room, y + depth - 6)  # Clear of the next layer's edge.
+        bed = _Bed(string)
         bed.lay(rng.fork(key), count, grain_left, w - 14, *inner)
         body.append(_dots(bed.grains, _PALE, layout.grain))
         middle = y + (8 + layout.letter if not left else depth / 2 + layout.letter * 0.36)
@@ -188,7 +257,6 @@ def picture(run: Run, bar: float, layout: Layout) -> str:
         y += depth
         edge = _wavy(rng.fork(f"edge-{key}"), y, w, 2.2)
 
-    top = y
     scale = layout.per_point
     zone = 100 * scale
     for i, colour in enumerate(_DEEP):
@@ -196,13 +264,11 @@ def picture(run: Run, bar: float, layout: Layout) -> str:
         contact = edge if i == 0 else _wavy(rng.fork(f"deep{i}"), start, w, 1.6)
         body.append(f'<path fill="{colour}" d="M{contact}V{num(top + zone + 46)}H0z"/>')
 
-    ruler = 96.0 if left else 54.0
-    field = float(left or 72)
-    bed = _Bed()
-    named = {f.grade for f in run.finalists}
+    bed = _Bed([*string, *(s.box for s in stones), *(label.box for label in labels)])
+    last = len(run.grades) - 1
+    drawn = Counter(min(last, int(f.grade // 5)) for f in run.finalists)
     for band, count in enumerate(run.grades):
-        others = count - sum(band * 5 <= g < band * 5 + 5 for g in named)
-        depth = top + band * 5 * scale
+        depth, others = top + band * 5 * scale, count - drawn[band]
         bed.lay(rng.fork(f"band{band}"), others, field, w - 14, depth, depth + 5 * scale)
     body.append(_dots(bed.grains, _GRAINS, layout.grain))
 
@@ -218,15 +284,13 @@ def picture(run: Run, bar: float, layout: Layout) -> str:
         for i, text in enumerate(notes):
             ink.write(text, ruler + 20, top + 38 + i * (layout.letter + 8), layout.letter, PAINT)
 
-    bar_y = top + bar * scale
     body.append(
         f'<path d="M{num(ruler)} {num(bar_y)}H{w}" stroke="{GOLD}" stroke-width="2.4" '
         'stroke-dasharray="11 7" fill="none"/>'
     )
-    ink.write(f"strike bar {bar:g}", ruler + (20 if left else 12), bar_y + layout.letter + 9,
-              layout.letter, GOLD)  # fmt: skip
-
-    body.append(_finalists(run.finalists, layout, ink, top, field, ground, bar_y))
+    body.append(_draw_stones(stones, layout, ground))
+    for label in labels:
+        ink.write(label.words, label.x, label.foot, label.size, label.colour)
     height = round(top + zone + 40)
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {height}" width="{w}" '
@@ -237,45 +301,92 @@ def picture(run: Run, bar: float, layout: Layout) -> str:
     )
 
 
-def _finalists(
-    finalists: Sequence[Finalist], layout: Layout, ink: Engraver, top: float, field: float,
-    ground: float, bar_y: float,
-) -> str:  # fmt: skip
-    """The best stocks as named stones, with the drill string reaching the deepest of them."""
-    if not finalists:
-        x = layout.width * 0.72
-        return _rig(x, ground, layout.rig)
-    out = []
+def lay_stones(
+    finalists: Sequence[Finalist], layout: Layout, top: float, field: float
+) -> list[Stone]:
+    """Spread the finalists out, best first. That one goes right of centre, under the rig."""
     room = layout.width - field - 60
     spots = [field + 40 + room * (i + 0.35) / len(finalists) for i in range(len(finalists))]
-    # The best grade goes to a spot right of centre, under the rig, and the rest fill in around it.
-    order = sorted(range(len(spots)), key=lambda i: abs(spots[i] - layout.width * 0.66))
-    for rank, finalist in enumerate(finalists):
-        x, y = spots[order[rank]], top + finalist.grade * layout.per_point
-        colour = GOLD if finalist.struck else PAINT
-        if rank == 0:
+    spots.sort(key=lambda x: abs(x - layout.width * 0.66))
+    return [
+        Stone(finalist, x, top + finalist.grade * layout.per_point)
+        for finalist, x in zip(finalists, spots, strict=True)
+    ]
+
+
+def drill_string(best: Stone) -> Box:
+    return Box(best.x - 8, -math.inf, best.x + 8, best.y)
+
+
+def _draw_stones(stones: Sequence[Stone], layout: Layout, ground: float) -> str:
+    """The stones, with the drill string reaching the best of them."""
+    if not stones:
+        return _rig(layout.width * 0.72, ground, layout.rig)
+    best, x, y = stones[0], num(stones[0].x), stones[0].y
+    out = [
+        f'<path d="M{x} {num(ground)}V{num(y - 12)}" stroke="#12181c" stroke-width="9"/>'
+        f'<path d="M{x} {num(ground)}V{num(y - 12)}" stroke="#d8ddd2" stroke-width="4"/>'
+        f'<path d="M{num(best.x - 9)} {num(y - 18)}h18l-9 14z" fill="{best.colour}"/>',
+        _rig(best.x, ground, layout.rig),
+    ]
+    for stone in stones:
+        x, y = num(stone.x), stone.y
+        out.append(f'<circle cx="{x}" cy="{num(y)}" r="7" fill="{stone.colour}"/>')
+        if not stone.finalist.struck:
             out.append(
-                f'<path d="M{num(x)} {num(ground)}V{num(y - 12)}" stroke="#12181c" '
-                f'stroke-width="9"/><path d="M{num(x)} {num(ground)}V{num(y - 12)}" '
-                'stroke="#d8ddd2" stroke-width="4"/>'
-                f'<path d="M{num(x - 9)} {num(y - 18)}h18l-9 14z" fill="{colour}"/>'
-            )
-            out.append(_rig(x, ground, layout.rig))
-        out.append(f'<circle cx="{num(x)}" cy="{num(y)}" r="7" fill="{colour}"/>')
-        if not finalist.struck:
-            out.append(
-                f'<path d="M{num(x - 4)} {num(y - 4)}l8 8m0 -8l-8 8" stroke="#a5301c" '
+                f'<path d="M{num(stone.x - 4)} {num(y - 4)}l8 8m0 -8l-8 8" stroke="#a5301c" '
                 'stroke-width="2.6" stroke-linecap="round"/>'
             )
-        if rank < layout.named:
-            size = layout.letter - 1
-            words = finalist.ticker
-            end = width(words, size)
-            drill = spots[order[0]]
-            fits = x + 14 + end < layout.width - 8 and not x < drill < x + 26 + end
-            side = 14.0 if fits else -14 - end
-            foot = y + size * 0.36
-            if foot - size * 0.8 < bar_y < foot + 5:  # Keep the strike bar from striking it out.
-                foot = bar_y - 7 if y < bar_y else bar_y + size * 0.8 + 6
-            ink.write(words, x + side, foot, size, colour)
     return "".join(out)
+
+
+def _beside(stone: Stone, wide: float, size: float) -> Iterator[tuple[float, float]]:
+    """Places for a stone's name, from the most natural to the last resort."""
+    level = stone.y + size * 0.36
+    for shift in (0, 5, -5, 10, -10):
+        yield stone.x + 14, level + shift
+        yield stone.x - 14 - wide, level + shift
+    yield stone.x - wide / 2, stone.y + 15 + size * 0.8
+    yield stone.x - wide / 2, stone.y - 16
+
+
+def label_stones(
+    stones: Sequence[Stone], layout: Layout, bar: str, bar_y: float, ruler: float
+) -> list[Label]:
+    """Name the strike bar and as many stones as there is clear space for.
+
+    A name with nowhere to go is left out. Every finalist is listed below the picture anyway.
+    """
+    taken = [stone.box for stone in stones]
+    if stones:
+        taken.append(drill_string(stones[0]))
+
+    def first_free(
+        words: str, size: float, colour: str, places: Iterator[tuple[float, float]]
+    ) -> Label | None:
+        for x, foot in places:
+            label = Label(words, x, foot, size, colour)
+            inside = ruler + 4 <= label.box.x0 and label.box.x1 <= layout.width - 8
+            if inside and not any(label.box.touches(other) for other in taken):
+                taken.append(label.box)
+                return label
+        return None
+
+    near = ruler + (20 if layout.left else 12)
+    along = [
+        (x, foot)
+        for away in (0, 12, 24)  # Close to the line if it can be, just under or just over it.
+        for foot in (bar_y + layout.letter + 9 + away, bar_y - 9 - away)
+        for x in (near + 12 * i for i in range(layout.width // 12))
+    ]
+    name = first_free(bar, layout.letter, GOLD, iter(along))
+    labels = [name or Label(bar, *along[0], layout.letter, GOLD)]
+    taken.append(Box(ruler, bar_y - 3, layout.width, bar_y + 3))
+    size = layout.letter - 1
+    for stone in stones[: layout.named]:
+        ticker = stone.finalist.ticker
+        places = _beside(stone, width(ticker, size), size)
+        found = first_free(ticker, size, stone.colour, places)
+        if found:
+            labels.append(found)
+    return labels
