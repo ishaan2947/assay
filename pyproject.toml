@@ -81,6 +81,7 @@ ignore = [
 "tools/**" = ["T20"]
 
 [tool.mypy]
+python_version = "3.12" # The oldest one supported, whichever is installed.
 strict = true
 packages = ["assay"]
 mypy_path = "src"

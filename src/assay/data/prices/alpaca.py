@@ -82,7 +82,7 @@ class AlpacaPrices:
                     return rows
                 params["page_token"] = token
 
-        batches = [tuple(chunk) for chunk in batched(sorted(wanted), batch, strict=False)]
+        batches = [tuple(chunk) for chunk in batched(sorted(wanted), batch)]
         for rows in in_parallel(fetch, batches, workers=4):
             for symbol, bar in rows:
                 day = datetime.fromisoformat(bar["t"]).astimezone(NEW_YORK).date()
