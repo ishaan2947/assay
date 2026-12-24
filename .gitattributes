@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.png binary
+*.woff2 binary
+*.ttf binary
+*.gz binary
+*.parquet binary
+uv.lock linguist-generated=true

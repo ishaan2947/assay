@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+build/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+
+# Secrets never belong here. .env.example is the only env file that is committed.
+.env
+.env.*
+!.env.example
+
+# Working data. State lives on its own branch; downloads are rebuilt from source.
+/state/
+/_site/
+/.cache/
+/scratch/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
