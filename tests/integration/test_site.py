@@ -285,6 +285,7 @@ def test_the_site_can_be_built_before_the_first_survey(
     assert "The drill has not started yet" in read(out).text
     assert "The shelves are empty" in read(out, "library/index.html").text
     assert "The first survey has not run yet" in read(out, "ledger/index.html").text
+    assert "ASSAY status: shadow mode, no survey yet" in (out / "status.svg").read_text("utf-8")
 
 
 def test_the_demonstration_is_labelled_on_every_page(state: State, build: Build) -> None:

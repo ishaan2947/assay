@@ -14,6 +14,7 @@ from assay.core_sample.lettering import Engraver, width
 from assay.core_sample.lithology import ROCKS
 from assay.core_sample.plate import ENAMEL, ENAMEL_DEEP, GOLD, PAINT, PAINT_DIM
 from assay.core_sample.prng import Stream
+from assay.phrasing import day_text
 from assay.research.report import points
 from assay.research.summary import Group, Stat
 
@@ -118,13 +119,13 @@ class Hole:
     page: str
 
 
-def badge(live: bool, last: str) -> str:
+def badge(live: bool, last: date | None) -> str:
     """The status plate shown on GitHub, which changes by itself when ASSAY goes live."""
     ink = Engraver("b")
     words, size = "Live" if live else "Shadow mode", 21.0
     lamp_x, text_x = 34.0, 52.0
     end = ink_end = text_x + width(words, size)
-    note = f"last survey {last}"
+    note = f"last survey {day_text(last)}" if last else "no survey yet"
     ink.write(words, text_x, 27, size, PAINT)
     ink.write(note, ink_end + 16, 26.5, 17, PAINT_DIM)
     end += 16 + width(note, 17) + 30

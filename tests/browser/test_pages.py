@@ -29,6 +29,16 @@ PAGES = ("", "library/", "ledger/", "method/", "specimens/DEMOG-2026-12-28/",
          "specimens/DEMOA-2026-12-28/", "404.html", "../", "../method/")  # fmt: skip
 
 
+#: Finds pictures that are squeezed, or that float in a box of the wrong shape.
+BENT = """() => [...document.images].filter(image => {
+  if (!image.getClientRects().length || getComputedStyle(image).objectFit === "cover") return false;
+  const others = [...image.parentElement.querySelectorAll(":scope > source")];
+  const shown = others.find(other => matchMedia(other.media).matches) ?? image;
+  const meant = shown.getAttribute("width") / shown.getAttribute("height");
+  return !(Math.abs(image.width / image.height / meant - 1) < 0.04);
+}).map(image => image.currentSrc)"""
+
+
 class _Quiet(SimpleHTTPRequestHandler):
     def log_message(self, *_: object) -> None:
         pass
@@ -88,6 +98,8 @@ def test_every_page_fits_and_loads_cleanly(
                ).map(e => e.textContent.trim().slice(0, 40))"""
         )
         assert not small, (path, small)
+        bent = page.evaluate(BENT)
+        assert not bent, (path, bent)
     assert not trouble
     page.close()
 

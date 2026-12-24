@@ -296,7 +296,7 @@ class Site:
             self._write(f"specimens/{name}/core.svg", lying)
             self._write(f"specimens/{name}/plate.svg", standing)
             plates[name] = standing
-        last = day_text(latest.session) if latest else "not run yet"
+        last = latest.session if latest else None
         self._write("status.svg", figures.badge(self.status.live, last))
         best = self._best_recent()
         if best:

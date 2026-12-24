@@ -168,7 +168,7 @@ code { font-family: ui-monospace, "Cascadia Mono", Menlo, monospace; font-size: 
 .rock:nth-child(1) { z-index: 5; } .rock:nth-child(2) { z-index: 4; } .rock:nth-child(3) { z-index: 3; } .rock:nth-child(4) { z-index: 2; }
 .rock-picture { position: relative; }
 .rock .run { position: absolute; inset: 0 0 auto; width: 100%; height: calc(100% + 9px); object-fit: cover; object-position: bottom; max-width: none; }
-.rock .cap { position: absolute; z-index: 1; top: -7px; left: 0; width: 100%; }
+.rock .cap { position: absolute; z-index: 1; top: -7px; left: 0; width: 100%; height: auto; }
 .rock > div { padding: 10px 0 14px; }
 .rock h3 span { display: block; font: 400 0.95rem/1.4 var(--body); color: var(--soft); }
 .rock p { line-height: 1.5; margin-top: 4px; }
