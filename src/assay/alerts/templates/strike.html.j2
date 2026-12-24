@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{ subject }}</title>
+<style>
+  :root { color-scheme: light dark; supported-color-schemes: light dark; }
+  a { color: #2f6b50; }
+  @media (max-width: 480px) {
+    .pad { padding-left: 20px !important; padding-right: 20px !important; }
+    .name { font-size: 25px !important; }
+  }
+  @media (prefers-color-scheme: dark) {
+    .page, .sheet { background: #131916 !important; }
+    .ink { color: #edf0e6 !important; }
+    .dim { color: #a9b7ab !important; }
+    .rule { border-color: #34423a !important; }
+    a.quiet { color: #a8d5bb !important; }
+    .mark { background: #7fae93 !important; }
+    .mark-risk { background: #ff8b73 !important; }
+  }
+</style>
+</head>
+<body class="page" style="margin:0;padding:0;background:#ffffff;-webkit-text-size-adjust:100%;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{{ bullets[0] }}</div>
+<table role="presentation" class="page" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff;">
+<tr><td align="center" style="padding:24px 0 32px;">
+<table role="presentation" class="sheet" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:#ffffff;font-family:'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
+{% if test %}
+<tr><td class="pad" style="padding:0 28px 20px;">
+  <div style="background:#f2c14e;color:#17160f;font-size:15px;line-height:22px;font-weight:700;padding:12px 16px;border-radius:8px;">TEST. This checks the plumbing. The company and its numbers are invented.</div>
+</td></tr>
+{% endif %}
+<tr><td class="pad" style="padding:0 28px 18px;">
+  <div class="ink name" style="font-size:29px;line-height:1.2;font-weight:700;color:#17211b;">{{ s.name }}</div>
+  <div class="ink" style="padding-top:8px;font-size:18px;line-height:1.4;color:#17211b;"><strong>{{ s.ticker }}</strong> closed at <strong>{{ price }}</strong> and assayed at <strong>{{ grade }} of 100</strong></div>
+  <div class="dim" style="padding-top:2px;font-size:14px;line-height:1.5;color:#56665b;">{{ session }}. The strike bar is {{ bar }}.</div>
+</td></tr>
+<tr><td class="pad" style="padding:0 28px 22px;">
+  <a href="{{ evidence_url }}"><img src="cid:core-sample" width="544" alt="{{ picture }}" style="display:block;width:100%;max-width:544px;height:auto;border:0;border-radius:15px;"></a>
+</td></tr>
+<tr><td class="pad" style="padding:0 28px 8px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  {% for line in bullets %}
+  <tr>
+    <td valign="top" width="26" style="padding:11px 0 0;font-size:0;line-height:0;"><div class="{{ 'mark-risk' if loop.last else 'mark' }}" style="width:12px;height:12px;border-radius:3px;background:{{ '#c8452f' if loop.last else '#3d5a4c' }};"></div></td>
+    <td valign="top" class="ink" style="padding:5px 0;font-size:16px;line-height:24px;color:#17211b;">{% if loop.last %}<strong>{{ line.split(':', 1)[0] }}:</strong>{{ line.split(':', 1)[1] }}{% else %}{{ line }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </table>
+</td></tr>
+<tr><td class="pad" style="padding:16px 28px 6px;">
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+    <td style="border-radius:10px;background:#3d5a4c;"><a href="{{ evidence_url }}" style="display:inline-block;padding:13px 22px;font-size:16px;line-height:20px;font-weight:700;color:#ffffff;text-decoration:none;">See all the evidence</a></td>
+  </tr></table>
+</td></tr>
+<tr><td class="pad dim" style="padding:12px 28px 20px;font-size:15px;line-height:26px;color:#56665b;">
+  SEC filings: {% for source in sources %}<a class="quiet" href="{{ source.url }}" style="color:#2f6b50;">{{ source.label }}, {{ source.filed | day }}</a>{{ '; ' if not loop.last else '.' }}{% endfor %}
+
+</td></tr>
+<tr><td class="pad" style="padding:0 28px;"><div class="rule dim" style="border-top:1px solid #d5ddd2;padding-top:14px;font-size:13px;line-height:20px;color:#56665b;">Research lead, not financial advice.</div></td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

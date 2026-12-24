@@ -55,12 +55,12 @@ def width(text: str, size: float, face: Face = "regular") -> float:
 
 
 def shorten(text: str, size: float, room: float, face: Face = "regular") -> str:
-    """Trim ``text`` to fit ``room``, ending in an ellipsis when it had to be cut."""
+    """Trim ``text`` to fit ``room``, ending in dots when it had to be cut."""
     if width(text, size, face) <= room:
         return text
-    while text and width(f"{text}…", size, face) > room:
+    while text and width(f"{text}...", size, face) > room:
         text = text[:-1]
-    return f"{text.rstrip(' ,;:')}…"
+    return f"{text.rstrip(' ,;:')}..."
 
 
 class Engraver:

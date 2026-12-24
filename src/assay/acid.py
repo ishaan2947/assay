@@ -19,6 +19,7 @@ from assay.data.edgar import Company, Filing
 from assay.data.facts import Fundamentals
 from assay.data.http import ProviderError
 from assay.data.prices import PriceHistory
+from assay.phrasing import day_text, money, whole_percent
 from assay.scoring.measure import Valuation, debt_ceiling, liquid_funds
 
 Verdict = Literal["pass", "veto", "unknown"]
@@ -69,17 +70,6 @@ class Sample:
         )
 
 
-def _money(amount: float) -> str:
-    for size, word in ((1e9, "billion"), (1e6, "million")):
-        if abs(amount) >= size:
-            return f"${amount / size:,.1f} {word}"
-    return f"${amount:,.0f}"
-
-
-def _percent(share: float) -> str:
-    return f"{share * 100:.0f}%"
-
-
 def dilution(s: Sample, rules: Acid) -> Reaction:
     now, before = s.fundamentals.diluted_shares, s.fundamentals.diluted_shares_prior
     if now is None or before is None or before <= 0:
@@ -87,7 +77,7 @@ def dilution(s: Sample, rules: Acid) -> Reaction:
     grew = now / before - 1
     if grew > rules.max_share_growth:
         return Reaction(
-            "dilution", "veto", f"Share count grew {_percent(grew)} in a year", "momentum"
+            "dilution", "veto", f"Share count grew {whole_percent(grew)} in a year", "momentum"
         )
     change = "fell" if grew < 0 else "grew"
     return Reaction(
@@ -227,13 +217,13 @@ def debt_due(s: Sample, rules: Acid) -> Reaction:
         return Reaction(
             "debt_due",
             "veto",
-            f"{_money(due)} of debt due within a year, {_money(max(0.0, means))} to meet it",
+            f"{money(due)} of debt due within a year, {money(max(0.0, means))} to meet it",
             "quality",
         )
     return Reaction(
         "debt_due",
         "pass",
-        f"{_money(due)} of debt due within a year, {_money(means)} to meet it",
+        f"{money(due)} of debt due within a year, {money(means)} to meet it",
         "quality",
         strain=due / means / rules.max_debt_due_to_liquidity if means > 0 else 0.0,
     )
@@ -247,7 +237,7 @@ def interest_cover(s: Sample, rules: Acid) -> Reaction:
     interest, assumed = f.interest_expense, ""
     if interest is None and ceiling is not None:
         interest = ceiling * rules.unreported_interest_rate
-        assumed = f", assuming {_percent(rules.unreported_interest_rate)} interest"
+        assumed = f", assuming {whole_percent(rules.unreported_interest_rate)} interest"
     if interest is None or f.operating_income is None:
         return Reaction("interest_cover", "unknown", "Interest bill not reported", "quality")
     if interest <= 0:
@@ -290,14 +280,14 @@ def value_trap(s: Sample, rules: Acid) -> Reaction:
         return Reaction(
             "value_trap",
             "veto",
-            f"Revenue down {_percent(-change)} in a year with margins shrinking",
+            f"Revenue down {whole_percent(-change)} in a year with margins shrinking",
             "value",
         )
     word = "up" if change >= 0 else "down"
     return Reaction(
         "value_trap",
         "pass",
-        f"Revenue {word} {_percent(abs(change))} over the last year",
+        f"Revenue {word} {whole_percent(abs(change))} over the last year",
         "value",
         strain=min(1.0, max(0.0, -change) / rules.trap_revenue_fall),
     )
@@ -310,18 +300,18 @@ def one_off_earnings(s: Sample, rules: Acid) -> Reaction:
     if pretax is None or operating is None or net is None or cash is None:
         return Reaction(test, "unknown", "Profit could not be broken down", "value")
     if net > 0 and cash / net < rules.min_cash_backing:
-        backing = _percent(max(0.0, cash / net))
+        backing = whole_percent(max(0.0, cash / net))
         return Reaction(test, "veto", f"Only {backing} of profit arrived as cash", "value")
     if pretax > 0:
         # Whatever pre-tax profit exceeds operating profit did not come from running the business.
         outside = max(f.one_off_gains or 0.0, pretax - operating) / pretax
         if outside > rules.max_one_off_share:
-            text = f"{_percent(outside)} of pre-tax profit came from outside the business"
+            text = f"{whole_percent(outside)} of pre-tax profit came from outside the business"
             return Reaction(test, "veto", text, "value")
         if (net - pretax) / pretax > rules.max_one_off_share:
             return Reaction(test, "veto", "A tax windfall inflated net profit", "value")
         if outside > 0:
-            text = f"{_percent(outside)} of pre-tax profit came from outside the business"
+            text = f"{whole_percent(outside)} of pre-tax profit came from outside the business"
             return Reaction(test, "pass", text, "value", strain=outside / rules.max_one_off_share)
     return Reaction(test, "pass", "Profit came from operations and cash", "value")
 
@@ -350,7 +340,7 @@ def imminent_earnings(s: Sample, rules: Acid) -> Reaction:
     days = (due - s.day).days
     if days <= rules.earnings_blackout_days:
         return Reaction(
-            "imminent_earnings", "veto", f"Results are expected around {due:%d %b %Y}", "momentum"
+            "imminent_earnings", "veto", f"Results are expected around {day_text(due)}", "momentum"
         )
     return Reaction(
         "imminent_earnings",
@@ -395,7 +385,7 @@ def fresh_shock(s: Sample, rules: Acid) -> Reaction:
         return Reaction(
             "fresh_shock",
             "veto",
-            f"Fell {_percent(-worst)} in one day, too recently for filings to explain",
+            f"Fell {whole_percent(-worst)} in one day, too recently for filings to explain",
             "dislocation",
         )
     peak = float(seen.close.max())
@@ -407,7 +397,7 @@ def fresh_shock(s: Sample, rules: Acid) -> Reaction:
         return Reaction("fresh_shock", "unknown", "No price when it last reported", "dislocation")
     before = 1 - float(at_report.close[-1]) / float(at_report.close.max())
     share = min(1.0, max(0.0, before / depth))
-    text = f"{_percent(1 - share)} of its fall came after the last report"
+    text = f"{whole_percent(1 - share)} of its fall came after the last report"
     if share < rules.min_fall_before_report:
         return Reaction("fresh_shock", "veto", text, "dislocation")
     strain = (1 - share) / (1 - rules.min_fall_before_report)

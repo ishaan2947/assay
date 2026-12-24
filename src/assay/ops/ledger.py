@@ -38,6 +38,7 @@ class Strike:
     id: str
     session: date
     ticker: str
+    cik: int
     name: str
     grade: float
     mode: Mode
@@ -54,6 +55,7 @@ class Mark:
     measured_on: date
     stock_return: float
     benchmark_return: float
+    stopped_trading: date | None = None  # Set when the stock left the exchange before then.
 
     @property
     def excess(self) -> float:
@@ -125,6 +127,7 @@ class Ledger:
                 id=e["id"],
                 session=date.fromisoformat(e["session"]),
                 ticker=e["ticker"],
+                cik=e["cik"],
                 name=e["name"],
                 grade=e["grade"],
                 mode=e["mode"],
@@ -154,6 +157,7 @@ class Ledger:
                 "id": strike.id,
                 "session": strike.session.isoformat(),
                 "ticker": strike.ticker,
+                "cik": strike.cik,
                 "name": strike.name,
                 "grade": strike.grade,
                 "mode": strike.mode,
@@ -173,6 +177,9 @@ class Ledger:
                 measured_on=date.fromisoformat(e["measured_on"]),
                 stock_return=e["stock_return"],
                 benchmark_return=e["benchmark_return"],
+                stopped_trading=(
+                    date.fromisoformat(e["stopped_trading"]) if e["stopped_trading"] else None
+                ),
             )
             for e in self._of("mark")
         ]
@@ -201,6 +208,9 @@ class Ledger:
                 "measured_on": mark.measured_on.isoformat(),
                 "stock_return": round(mark.stock_return, 4),
                 "benchmark_return": round(mark.benchmark_return, 4),
+                "stopped_trading": (
+                    mark.stopped_trading.isoformat() if mark.stopped_trading else None
+                ),
             },
         )
         return True

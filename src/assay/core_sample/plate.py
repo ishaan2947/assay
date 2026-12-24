@@ -15,7 +15,7 @@ import resvg_py
 from assay.config import LayerName
 from assay.core_sample.core import RUN_CM, CoreSpec, draw, in_tenths
 from assay.core_sample.geometry import num
-from assay.core_sample.lettering import Engraver, shorten
+from assay.core_sample.lettering import Engraver, shorten, width
 from assay.core_sample.lithology import ROCKS
 
 ENAMEL = "#3d5a4c"  # The green of an old survey theodolite.
@@ -118,7 +118,9 @@ def plate(
     crosses = []
     for i, fracture in enumerate(spec.fractures):
         y = _FOOT + 56 + 30 * i
-        ink.write(shorten(fracture.label, 21, WIDTH - 112), 74, y, 21, RED)
+        room = WIDTH - 112
+        size = next((z for z in (21, 19, 17) if width(fracture.label, z) <= room), 17)
+        ink.write(shorten(fracture.label, size, room), 74, y, size, RED)
         crosses.append(f"M{44} {num(y - 14)}l14 14m0 -14l-14 14")
     for depth in core.fracture_depths:
         y = _TOP + depth + 12

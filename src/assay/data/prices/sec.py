@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 
 from assay.data.http import NotFoundError, PoliteClient
-from assay.data.prices.base import PriceHistory, RecentTrading
+from assay.data.prices.base import Performance, PriceHistory, RecentTrading
 from assay.market_calendar import previous_session
 
 FILES_URL = "https://www.sec.gov/files/data/fails-deliver-data"
@@ -122,15 +122,17 @@ class SecPrices:
         found = {t: self.history(t) for t in tickers}
         return {t: h.until(session).since(start) for t, h in found.items() if h is not None}
 
-    def total_returns(self, tickers: Iterable[str], start: date, end: date) -> Mapping[str, float]:
+    def performance(
+        self, tickers: Iterable[str], start: date, end: date
+    ) -> Mapping[str, Performance]:
         """Price change only: these files do not include dividends."""
         out = {}
         for ticker in tickers:
             history = self.history(ticker)
-            first = history.close_on(start) if history else None
-            last = history.close_on(end) if history else None
-            if first and last:
-                out[ticker] = last / first - 1
+            seen = history.until(end) if history else None
+            first = seen.close_on(start) if seen else None
+            if seen is not None and seen.last_day is not None and first:
+                out[ticker] = Performance(float(seen.close[-1]) / first - 1, seen.last_day)
         return out
 
     def closes(self, tickers: Iterable[str], session: date) -> Mapping[str, float]:

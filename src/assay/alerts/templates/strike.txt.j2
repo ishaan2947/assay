@@ -1,0 +1,16 @@
+{% if test %}TEST. This checks the plumbing. The company and its numbers are invented.
+
+{% endif %}{{ s.name }} ({{ s.ticker }})
+Closed at {{ price }} and assayed at {{ grade }} of 100. The strike bar is {{ bar }}.
+{{ session }}
+
+{% for line in bullets %}- {{ line }}
+{% endfor %}
+
+All the evidence: {{ evidence_url }}
+
+SEC filings:
+{% for source in sources %}- {{ source.label }}, {{ source.filed | day }}: {{ source.url }}
+{% endfor %}
+
+Research lead, not financial advice.

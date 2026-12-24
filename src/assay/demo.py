@@ -7,8 +7,10 @@ system runs unmodified on top.
 
 from __future__ import annotations
 
+import io
 import json
 import math
+import zipfile
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
@@ -22,7 +24,7 @@ from assay.data.desk import Desk
 from assay.data.edgar import Edgar
 from assay.data.http import PoliteClient
 from assay.data.prices.alpaca import AlpacaPrices
-from assay.market_calendar import is_session, sessions_between
+from assay.market_calendar import is_session, previous_session, sessions_between
 
 QUARTER_ENDS = ((3, 31), (6, 30), (9, 30), (12, 31))
 CONTACT = "demo@example.com"
@@ -484,7 +486,9 @@ class DemoMarket:
             return httpx.Response(200, json=self._submissions(company))
         if "daily-index" in path:
             return httpx.Response(200, text=self._index(name.split(".")[1]))
-        if "/data/" in path:
+        if name.startswith("cnsfails"):
+            return self._fails(name)
+        if "/edgar/data/" in path:
             return self._document(int(path.split("/data/")[1].split("/")[0]), name)
         return httpx.Response(404)
 
@@ -515,6 +519,27 @@ class DemoMarket:
             if f"{day:%Y%m%d}" == stamp and day <= self.today
         ]
         return "\n".join(rows)
+
+    def _fails(self, name: str) -> httpx.Response:
+        """The SEC's twice-monthly price files, which come out weeks after the days they cover."""
+        year, month, half = int(name[8:12]), int(name[12:14]), name[14]
+        first = date(year, month, 1)
+        following = date(year + month // 12, month % 12 + 1, 1)
+        start, end = (first, first + timedelta(days=14)) if half == "a" else (
+            first + timedelta(days=15), following - timedelta(days=1))  # fmt: skip
+        if self.today < (following if half == "a" else following + timedelta(days=14)):
+            return httpx.Response(404)
+        lines = ["SETTLEMENT DATE|CUSIP|SYMBOL|QUANTITY (FAILS)|DESCRIPTION|PRICE"]
+        for settled in _sessions(start, end):
+            close_day = previous_session(settled)
+            lines += [
+                f"{settled:%Y%m%d}|000000000|{c.ticker}|100|DEMO DATA|{c.price(close_day):.2f}"
+                for c in self.cast
+            ]
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(name.replace(".zip", ".txt"), "\r\n".join(lines))
+        return httpx.Response(200, content=buffer.getvalue())
 
     def _document(self, cik: int, name: str) -> httpx.Response:
         company = self._by_cik[cik]

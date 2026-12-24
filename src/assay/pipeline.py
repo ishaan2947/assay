@@ -279,11 +279,11 @@ def _sources(company: Company, activity: InsiderActivity | None, day: date) -> t
     for forms, label in ((("10-K", "10-KT"), "Annual report"), (("10-Q",), "Quarterly report")):
         filing = company.latest(*forms, by=day)
         if filing:
-            out.append(Source(label=f"{label}, filed {filing.filed:%d %b %Y}", url=filing.url))
+            out.append(Source(label=label, filed=filing.filed, url=filing.url))
             seen.add(filing.accession)
     bought = set(activity.accessions if activity else ())
     out += [
-        Source(label=f"Insider purchase, filed {f.filed:%d %b %Y}", url=f.url)
+        Source(label="Insider purchase", filed=f.filed, url=f.url)
         for f in company.filings
         if f.accession in bought and f.accession not in seen
     ][:12]
@@ -369,7 +369,7 @@ def run(session: date, config: Config, edgar: Edgar, desk: Desk, prices: PricePr
     window = config.layers["conviction"].window_days or 90
     current: dict[int, bool] = {}
 
-    def look_closer(s: Sample) -> Sample:
+    def look_closer(s: Sample) -> Sample | None:
         """Check a candidate against its live filing list and add what its insiders did."""
         cik = s.prospect.cik
         try:
@@ -380,8 +380,7 @@ def run(session: date, config: Config, edgar: Edgar, desk: Desk, prices: PricePr
             trades = desk.trades(company, session, window)
         except ProviderError as error:
             log.warning("%s: %s", s.prospect.ticker, error)
-            current[cik] = False
-            return s
+            return None
         if book and book != before:  # It reported after the last index came out.
             result = examine(book, s.history, session, config.survey.min_price_history_sessions)
             if result:
@@ -390,7 +389,7 @@ def run(session: date, config: Config, edgar: Edgar, desk: Desk, prices: PricePr
         activity = None if trades is None else summarise(trades, session, window)
         return _graded(replace(s, activity=activity), peers, config)
 
-    closer = {s.prospect.cik: s for s in in_parallel(look_closer, candidates)}
+    closer = {s.prospect.cik: s for s in in_parallel(look_closer, candidates) if s}
     samples = [closer.get(s.prospect.cik, s) for s in samples]
     finalists = sorted(
         (s for s in closer.values() if is_finalist(s, config)),
@@ -411,12 +410,12 @@ def run(session: date, config: Config, edgar: Edgar, desk: Desk, prices: PricePr
         "acid_tested": len(specimens),
         "struck": sum(x.struck for x in specimens),
     }
+    forms = desk.forms_read / desk.forms_needed if desk.forms_needed else 1.0
+    checked = len(closer) / len(candidates) if candidates else 1.0
     coverage = {
         "prices": round(price_coverage, 4),
         "accounts": round(fact_coverage, 4),
-        "insider filings": round(desk.forms_read / desk.forms_needed, 4)
-        if desk.forms_needed
-        else 1.0,
+        "insider filings": round(min(forms, checked), 4),
     }
     return Findings(
         session=session,

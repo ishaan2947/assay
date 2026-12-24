@@ -18,6 +18,7 @@ from assay.core_sample.core import CoreSpec, Fracture, Stratum
 from assay.scoring.grading import Grade, LayerScore
 
 Trigger = Literal["schedule", "manual"]
+RunMode = Literal["shadow", "live"]
 
 
 class _Record(BaseModel):
@@ -82,6 +83,7 @@ class Source(_Record):
     """A filing the evidence came from."""
 
     label: str
+    filed: date
     url: str
 
 
@@ -152,7 +154,7 @@ class Run(_Record):
 
     session: date
     attempts: tuple[Attempt, ...]
-    mode: Literal["shadow", "live"]
+    mode: RunMode
     config: str
     counts: dict[str, int] = {}
     turned_away: dict[str, int] = {}

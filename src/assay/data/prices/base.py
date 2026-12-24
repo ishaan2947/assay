@@ -24,6 +24,14 @@ class RecentTrading:
 
 
 @dataclass(frozen=True, slots=True)
+class Performance:
+    """Return with dividends reinvested, and the last session it covers."""
+
+    total_return: float
+    last_session: date
+
+
+@dataclass(frozen=True, slots=True)
 class PriceHistory:
     """Closing prices in today's share units, oldest first.
 
@@ -102,8 +110,10 @@ class PriceProvider(Protocol):
         """About five years of closes up to and including ``session``."""
         ...
 
-    def total_returns(self, tickers: Iterable[str], start: date, end: date) -> Mapping[str, float]:
-        """Return with dividends reinvested, from the close on ``start`` to the close on ``end``."""
+    def performance(
+        self, tickers: Iterable[str], start: date, end: date
+    ) -> Mapping[str, Performance]:
+        """What each stock returned from the close on ``start`` to its last close by ``end``."""
         ...
 
     def closes(self, tickers: Iterable[str], session: date) -> Mapping[str, float]:

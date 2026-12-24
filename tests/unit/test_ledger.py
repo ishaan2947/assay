@@ -16,6 +16,7 @@ def strike(ticker: str = "ACME", session: date = DAY, mode: str = "live") -> Str
         id=f"{session}-{ticker}",
         session=session,
         ticker=ticker,
+        cik=1,
         name="Acme Corp",
         grade=81.5,
         mode=mode,  # type: ignore[arg-type]

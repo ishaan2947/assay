@@ -91,8 +91,10 @@ def test_total_return_needs_a_price_on_the_first_day(
     prices, fake = alpaca
     start = date(2026, 2, 2)
     expected = fake.price(SESSION, "all") / fake.price(start, "all") - 1
-    assert prices.total_returns(["DEMO"], start, SESSION)["DEMO"] == pytest.approx(expected)
-    assert prices.total_returns(["DEMO"], date(2026, 2, 1), SESSION) == {}  # A Sunday.
+    found = prices.performance(["DEMO"], start, SESSION)["DEMO"]
+    assert found.total_return == pytest.approx(expected)
+    assert found.last_session == SESSION
+    assert prices.performance(["DEMO"], date(2026, 2, 1), SESSION) == {}  # A Sunday.
 
 
 def test_licensed_prices_are_marked_private(alpaca: tuple[AlpacaPrices, FakeAlpaca]) -> None:

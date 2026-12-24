@@ -18,7 +18,7 @@ from typing import Any, Literal
 import numpy as np
 
 from assay.data.http import PoliteClient, in_parallel
-from assay.data.prices.base import PriceHistory, RecentTrading
+from assay.data.prices.base import Performance, PriceHistory, RecentTrading
 from assay.market_calendar import NEW_YORK
 
 BARS_URL = "https://data.alpaca.markets/v2/stocks/bars"
@@ -136,10 +136,12 @@ class AlpacaPrices:
             )
         return out
 
-    def total_returns(self, tickers: Iterable[str], start: date, end: date) -> Mapping[str, float]:
+    def performance(
+        self, tickers: Iterable[str], start: date, end: date
+    ) -> Mapping[str, Performance]:
         bars = self._bars(tickers, start, end, adjustment="all")
         return {
-            ticker: rows[-1][1] / rows[0][1] - 1
+            ticker: Performance(rows[-1][1] / rows[0][1] - 1, rows[-1][0])
             for ticker, rows in bars.items()
             if rows[0][0] == start and rows[0][1] > 0
         }

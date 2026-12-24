@@ -177,7 +177,7 @@ def test_results_due_within_a_week_are_a_veto() -> None:
     soon = (*periodic, filing("8-K", 90, "2.02"), filing("8-K", 360, "2.02"))
     s = sample(filings=soon)
     assert verdicts(s)["imminent_earnings"] == "veto"
-    assert "05 Dec 2023" in finding(s, "imminent_earnings")
+    assert "around 5 Dec 2023" in finding(s, "imminent_earnings")
 
 
 def test_having_just_reported_is_not_a_reason_to_wait() -> None:
