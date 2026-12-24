@@ -13,7 +13,7 @@ CFG = load()
 number = st.one_of(
     st.none(),
     st.floats(-1e6, 1e6),
-    st.sampled_from([float("nan"), float("inf"), float("-inf")]),
+    st.sampled_from([float("nan"), float("inf"), float("-inf"), 1e308, -1e308, 5e-324]),
 )
 
 

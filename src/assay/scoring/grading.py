@@ -62,10 +62,14 @@ def ramp(value: float, zero: float, full: float) -> float:
     return min(1.0, max(0.0, (value - zero) / (full - zero)))
 
 
+#: Beyond any real measurement, yet small enough to be rounded exactly.
+_LIMIT = 1e12
+
+
 def rounded(value: float, rule: Evidence) -> float:
     """Round to the rule's step, always towards the end of the ramp that earns nothing."""
     zero, full = rule.ramp
-    steps = value / rule.step
+    steps = min(_LIMIT, max(-_LIMIT, value)) / rule.step
     whole = math.floor(steps + 1e-9) if full > zero else math.ceil(steps - 1e-9)
     return round(whole * rule.step, 10)
 

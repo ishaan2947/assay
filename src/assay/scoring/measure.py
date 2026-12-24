@@ -55,7 +55,9 @@ def quality(f: Fundamentals) -> Measured:
     debt, funds = debt_ceiling(f), liquid_funds(f)
 
     roic = None
-    if operating_income is not None and f.equity is not None and debt is not None:
+    # With no equity either, the capital could be nothing at all, and then no worst case is safe.
+    guessable = f.debt is not None or (f.equity is not None and f.equity > 0)
+    if operating_income is not None and f.equity is not None and debt is not None and guessable:
         # Spare cash is left in the denominator, so a cash pile cannot flatter the return.
         invested = f.equity + debt
         roic = operating_income * (1 - rate) / invested if invested > 0 else None

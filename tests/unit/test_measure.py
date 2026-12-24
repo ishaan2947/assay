@@ -98,6 +98,16 @@ def test_forgetting_any_fundamental_never_raises_any_layer(data: st.DataObject) 
     assert partial.total <= whole.total
 
 
+@pytest.mark.parametrize("equity", [0.0, -5e9])
+def test_unreported_debt_cannot_conjure_a_return_on_no_capital(equity: float) -> None:
+    """Found by the test above. Guessing at the debt made nothing look like a small something."""
+    owes_nothing = dataclasses.replace(NOW, equity=equity, debt=0.0, liabilities=6e9)
+    unreported = dataclasses.replace(owes_nothing, debt=None)
+    assert measure.quality(owes_nothing)["roic"] is None
+    assert measure.quality(unreported)["roic"] is None
+    assert measure.quality(dataclasses.replace(NOW, debt=None))["roic"] is not None
+
+
 @settings(max_examples=60, deadline=None)
 @given(st.data())
 def test_gaps_in_history_or_peers_never_raise_any_layer(data: st.DataObject) -> None:
