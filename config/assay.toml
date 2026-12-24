@@ -1,0 +1,124 @@
+# ASSAY: every threshold in the system lives in this file.
+#
+# These numbers were chosen from first principles and committed before the first backtest was run.
+# See DECISIONS.md for the reasoning. Raising a bar is a judgement call. Lowering one because the
+# office has been quiet is not allowed, and nothing in the code can do it for you.
+#
+# A "ramp" is written [zero, full]. At or below `zero` the evidence earns nothing, at `full` it earns
+# all of its points, and in between it is a straight line. When `zero` is larger than `full`, lower
+# values are better. Missing evidence always earns nothing.
+
+[survey]
+# The gate a stock must pass before it is drilled at all.
+min_price_usd = 5.0              # Below this it is treated as a penny stock.
+min_median_dollar_volume = 5e6   # Median daily value traded over `liquidity_window` sessions.
+liquidity_window = 21
+min_market_cap_usd = 3e8
+min_price_history_sessions = 200 # Needs most of a year to have a meaningful 52-week high.
+# Banks, insurers, REITs and funds do not report the figures these layers read (free cash flow,
+# operating margin, net debt to EBITDA), so they are counted in the survey but never drilled.
+excluded_sic_ranges = [[6000, 6411], [6500, 6799]]
+
+[layers.quality]                 # Bedrock: is this a good business?
+strong = 70
+[layers.quality.evidence]
+roic                 = { points = 25, ramp = [0.08, 0.25] }  # After-tax return on invested capital.
+fcf_margin           = { points = 20, ramp = [0.03, 0.20] }  # Free cash flow / revenue, trailing year.
+fcf_years_positive   = { points = 15, ramp = [3.0, 5.0] }    # Of the last five fiscal years.
+operating_margin     = { points = 15, ramp = [0.05, 0.25] }
+cash_conversion      = { points = 10, ramp = [0.7, 1.2] }    # Operating cash flow / net income.
+net_debt_to_ebitda   = { points = 15, ramp = [3.0, 0.5] }
+
+[layers.value]                   # Limestone: is it cheap against its own past and its peers?
+strong = 70
+[layers.value.evidence]
+own_ev_ebit_pct      = { points = 20, ramp = [50.0, 10.0] }  # Percentile within its own five years.
+own_fcf_yield_pct    = { points = 20, ramp = [50.0, 90.0] }
+sector_ebit_yield_pct = { points = 20, ramp = [50.0, 90.0] } # Percentile among sector peers.
+sector_fcf_yield_pct = { points = 20, ramp = [50.0, 90.0] }
+fcf_yield            = { points = 20, ramp = [0.04, 0.12] }
+
+[layers.dislocation]             # Breccia: has the price broken away from the business?
+strong = 70
+[layers.dislocation.evidence]
+price_vs_business_gap = { points = 60, ramp = [0.15, 0.50] } # Drawdown minus worst fundamental fall.
+sector_relative_fall = { points = 25, ramp = [0.05, 0.30] }  # Drawdown beyond the sector's median.
+sessions_since_low   = { points = 15, ramp = [5.0, 20.0] }   # No fresh 52-week low lately.
+
+[layers.conviction]              # Ironstone: are several insiders buying with their own money?
+strong = 70
+window_days = 90
+[layers.conviction.evidence]
+distinct_buyers      = { points = 35, ramp = [1.0, 4.0] }    # One buyer is not a cluster.
+dollars_bought_log10 = { points = 25, ramp = [5.0, 6.5] }    # $100 thousand up to about $3 million.
+senior_buyers        = { points = 15, ramp = [0.0, 1.0] }    # Chief executive, finance chief or chair.
+median_stake_increase = { points = 10, ramp = [0.02, 0.25] }
+buy_share_of_flow    = { points = 15, ramp = [0.5, 0.95] }   # Bought / (bought + sold).
+
+[layers.momentum]                # Topsoil: is the business itself improving?
+strong = 70
+[layers.momentum.evidence]
+revenue_growth       = { points = 20, ramp = [0.0, 0.15] }   # Latest quarter against a year earlier.
+revenue_acceleration = { points = 15, ramp = [0.0, 0.05] }
+operating_margin_change = { points = 25, ramp = [0.0, 0.03] } # Trailing year against the year before.
+operating_income_growth = { points = 25, ramp = [0.0, 0.25] }
+quarters_growing     = { points = 15, ramp = [2.0, 4.0] }    # Of the last four.
+
+[composite]
+# How much each layer counts towards the overall grade. Must add up to 100.
+weights = { quality = 25, value = 20, dislocation = 20, conviction = 15, momentum = 20 }
+
+[finalists]
+# Good enough to be worth destroying: these go to the acid test and into the public core library.
+min_grade = 55
+min_strong_layers = 2
+max_per_day = 10
+
+[acid]
+# Any veto rejects the stock, whatever its grade.
+max_share_growth = 0.05          # Diluted shares, year on year.
+recent_offering_days = 90        # A priced share offering this recently is a veto.
+restatement_lookback_days = 730
+late_filing_lookback_days = 365
+auditor_change_lookback_days = 365
+min_interest_cover = 2.0
+max_debt_due_to_liquidity = 1.0  # Debt due within a year / (cash + a year of free cash flow).
+trap_revenue_fall = -0.10        # Trailing revenue shrinking faster than this, with shrinking margins.
+trap_years_shrinking = 3         # Or this many fiscal years of falling revenue in a row.
+max_one_off_share = 0.25         # One-off gains as a share of pre-tax profit.
+min_cash_backing = 0.5           # Operating cash flow / net income.
+earnings_blackout_days = 7       # Do not strike just before results.
+deal_lookback_days = 270         # A pending takeover caps the upside.
+
+[strike]
+min_grade = 75                   # The very high overall bar.
+min_strong_layers = 3
+min_evidence_coverage = 0.90     # Share of each strong layer's points that had data behind them.
+max_fundamentals_age_days = 140  # Since the last reported period ended.
+
+[alerts]
+max_per_day = 1
+max_per_30_days = 2
+ticker_cooldown_days = 90
+
+[shadow]
+days = 14
+min_healthy_share = 0.90         # Of the scheduled sessions in the window.
+max_consecutive_misses = 1
+
+[health]
+# A run that falls short of these is a failure, not a quiet day.
+min_universe = 1200
+min_price_coverage = 0.95
+min_fundamentals_coverage = 0.90
+min_insider_coverage = 0.98
+
+[ledger]
+grade_after_days = [30, 90, 180, 365]
+benchmark = "SPY"
+
+[backtest]
+# Costs are charged on the way in and on the way out.
+cost_bps_per_side = 20
+development_end = 2018-12-31     # Everything after this date is held out and scored once.
+holding_days = [30, 90, 180, 365]
