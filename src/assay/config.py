@@ -90,15 +90,19 @@ class Acid(_Section):
     recent_offering_days: PositiveInt
     restatement_lookback_days: PositiveInt
     late_filing_lookback_days: PositiveInt
-    auditor_change_lookback_days: PositiveInt
+    distress_lookback_days: PositiveInt
     min_interest_cover: float
+    unreported_interest_rate: Fraction
     max_debt_due_to_liquidity: float
-    trap_revenue_fall: float
+    trap_revenue_fall: Fraction
     trap_years_shrinking: PositiveInt
     max_one_off_share: float
     min_cash_backing: float
     earnings_blackout_days: PositiveInt
     deal_lookback_days: PositiveInt
+    shock_fall: Fraction
+    shock_window_sessions: PositiveInt
+    min_fall_before_report: Fraction
 
 
 class Strike(_Section):

@@ -45,7 +45,7 @@ price_vs_business_gap = { points = 60, ramp = [0.15, 0.50] } # Drawdown minus wo
 sector_relative_fall = { points = 25, ramp = [0.05, 0.30] }  # Drawdown beyond the sector's median.
 sessions_since_low   = { points = 15, ramp = [5.0, 20.0] }   # No fresh 52-week low lately.
 
-[layers.conviction]              # Ironstone: are several insiders buying with their own money?
+[layers.conviction]              # Conglomerate: are several insiders buying with their own money?
 strong = 70
 window_days = 90
 [layers.conviction.evidence]
@@ -55,7 +55,7 @@ senior_buyers        = { points = 15, ramp = [0.0, 1.0] }    # Chief executive, 
 median_stake_increase = { points = 10, ramp = [0.02, 0.25] }
 buy_share_of_flow    = { points = 15, ramp = [0.5, 0.95] }   # Bought / (bought + sold).
 
-[layers.momentum]                # Topsoil: is the business itself improving?
+[layers.momentum]                # Greensand: is the business itself improving?
 strong = 70
 [layers.momentum.evidence]
 revenue_growth       = { points = 20, ramp = [0.0, 0.15] }   # Latest quarter against a year earlier.
@@ -77,18 +77,23 @@ max_per_day = 10
 [acid]
 # Any veto rejects the stock, whatever its grade.
 max_share_growth = 0.05          # Diluted shares, year on year.
-recent_offering_days = 90        # A priced share offering this recently is a veto.
+recent_offering_days = 90        # A share offering this recently is a veto.
 restatement_lookback_days = 730
 late_filing_lookback_days = 365
-auditor_change_lookback_days = 365
+distress_lookback_days = 365     # Bankruptcy or a delisting notice.
 min_interest_cover = 2.0
+unreported_interest_rate = 0.10  # Assumed on all debt when the interest bill is not reported.
 max_debt_due_to_liquidity = 1.0  # Debt due within a year / (cash + a year of free cash flow).
-trap_revenue_fall = -0.10        # Trailing revenue shrinking faster than this, with shrinking margins.
+trap_revenue_fall = 0.10         # Trailing revenue down by this much, with shrinking margins.
 trap_years_shrinking = 3         # Or this many fiscal years of falling revenue in a row.
-max_one_off_share = 0.25         # One-off gains as a share of pre-tax profit.
+max_one_off_share = 0.25         # Profit from outside the business / pre-tax profit.
 min_cash_backing = 0.5           # Operating cash flow / net income.
 earnings_blackout_days = 7       # Do not strike just before results.
 deal_lookback_days = 270         # A pending takeover caps the upside.
+shock_fall = 0.20                # A one-day fall this big means news the filings do not show yet...
+shock_window_sessions = 10       # ...if it happened this recently.
+min_fall_before_report = 0.5     # Share of the fall that came before the latest report. If most of it
+                                 # came afterwards, the numbers cannot yet say whether it is deserved.
 
 [strike]
 min_grade = 75                   # The very high overall bar.

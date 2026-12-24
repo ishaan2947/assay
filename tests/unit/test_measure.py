@@ -53,7 +53,7 @@ def assess(
 OPTIONAL = [
     f.name
     for f in dataclasses.fields(Fundamentals)
-    if f.name not in ("filed", "period_end", "shares_on")
+    if f.name not in ("filed", "period_end", "reported_on", "shares_on")
     and not f.name.startswith("annual")
     and f.name != "revenue_growth_by_quarter"
 ]

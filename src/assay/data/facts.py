@@ -52,6 +52,7 @@ class Fundamentals:
 
     filed: date
     period_end: date
+    reported_on: date  # When this period's results first became public.
     revenue: float | None = None
     revenue_prior: float | None = None
     operating_income: float | None = None
@@ -260,6 +261,7 @@ class FactBook:
         )
         known: dict[str, _Tag] = {}
         shares: tuple[date, float] | None = None
+        first_seen: dict[date, date] = {}
         i = 0
         while i < len(queue):
             day = queue[i][0]
@@ -270,7 +272,7 @@ class FactBook:
                 known.setdefault(tag, _Tag()).learn(fact)
                 i += 1
             shares = self._shares(known) or shares
-            view = _summarise(known, day, shares)
+            view = _summarise(known, day, shares, first_seen)
             if view is not None:
                 yield view
 
@@ -293,7 +295,10 @@ class FactBook:
 
 
 def _summarise(
-    known: Mapping[str, _Tag], filed: date, shares: tuple[date, float] | None
+    known: Mapping[str, _Tag],
+    filed: date,
+    shares: tuple[date, float] | None,
+    first_seen: dict[date, date],
 ) -> Fundamentals | None:
     def flow(tags: tuple[str, ...], *, additive: bool = True) -> _Flow:
         return _Flow.build((known[tag] for tag in tags if tag in known), additive=additive)
@@ -340,6 +345,7 @@ def _summarise(
     return Fundamentals(
         filed=filed,
         period_end=end,
+        reported_on=first_seen.setdefault(end, filed),
         revenue=revenue.trailing_year(end),
         revenue_prior=revenue.trailing_year(a_year_ago),
         operating_income=year["operating_income"],
