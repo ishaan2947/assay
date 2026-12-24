@@ -8,6 +8,7 @@ from functools import lru_cache
 
 from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
+from assay.alerts.polish import Editor
 from assay.alerts.words import bullets, headline
 from assay.config import Config
 from assay.core_sample.core import in_tenths
@@ -61,7 +62,7 @@ def compose(
     config: Config,
     site: str,
     key: str,
-    lines: tuple[str, ...] | None = None,
+    editor: Editor | None = None,
     test: bool = False,
 ) -> Email:
     """Write the alert. ``price`` appears here and nowhere public, as its licence requires."""
@@ -80,7 +81,7 @@ def compose(
         "bar": f"{config.strike.min_grade:g}",
         "session": f"{on:%A} {on.day} {on:%B %Y}",
         "picture": describe(core, title),
-        "bullets": lines or bullets(s),
+        "bullets": bullets(s, editor),
         "sources": s.sources[:_MAX_SOURCES],
         "evidence_url": f"{site.rstrip('/')}/specimens/{s.id}/",
         "test": test,

@@ -49,8 +49,10 @@ dev = [
   "pyyaml>=6.0",
   "types-pyyaml>=6.0",
   "tzdata>=2025.1",
+  { include-group = "polish" },
 ]
 browser = ["playwright>=1.50"]
+polish = ["anthropic>=2.25,<3"] # Only for smoothing the wording of alerts, which is optional.
 
 [build-system]
 requires = ["hatchling>=1.27"]

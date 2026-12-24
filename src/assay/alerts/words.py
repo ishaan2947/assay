@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
+from assay.alerts.polish import Editor, polish
 from assay.config import LayerName
 from assay.phrasing import money, percent
 from assay.record import AcidResult, Specimen
@@ -46,7 +47,10 @@ def headline(s: Specimen) -> str:
 
 
 def _strengths(s: Specimen) -> Iterator[tuple[float, str]]:
-    """One sentence for each strong layer, with its score so the best can go first."""
+    """One sentence for each strong layer, with its score so the best can go first.
+
+    Square brackets mark the facts, which an editor may move but never change.
+    """
 
     def number(layer: LayerName, name: str) -> float:
         return s.measured(layer, name) or 0.0
@@ -54,15 +58,15 @@ def _strengths(s: Specimen) -> Iterator[tuple[float, str]]:
     if s["quality"].strong:
         yield (
             s["quality"].score,
-            f"Earns {percent(number('quality', 'roic'))} on invested capital and turns "
-            f"{percent(number('quality', 'fcf_margin'))} of revenue into free cash.",
+            f"[Earns {percent(number('quality', 'roic'))} on invested capital] and [turns "
+            f"{percent(number('quality', 'fcf_margin'))} of revenue into free cash].",
         )
     if s["value"].strong:
         cheaper = number("value", "own_fcf_yield_pct")
         yield (
             s["value"].score,
-            f"Free cash flow yield near {percent(number('value', 'fcf_yield'))}, better than "
-            f"{cheaper:.0f}% of its last five years.",
+            f"[Free cash flow yield near {percent(number('value', 'fcf_yield'))}, better than "
+            f"{cheaper:.0f}% of its last five years].",
         )
     if s["dislocation"].strong and s.fall_from_high is not None:
         business = (
@@ -72,21 +76,21 @@ def _strengths(s: Specimen) -> Iterator[tuple[float, str]]:
         )
         yield (
             s["dislocation"].score,
-            f"Shares are {percent(s.fall_from_high)} off their 52-week high while {business}.",
+            f"[Shares are {percent(s.fall_from_high)} off their 52-week high] while [{business}].",
         )
     if s["conviction"].strong:
         buyers = int(number("conviction", "distinct_buyers"))
         yield (
             s["conviction"].score,
-            f"{buyers} insiders bought {money(s.insiders_bought)} of stock on the open market "
-            "in 90 days.",
+            f"[{buyers} insiders bought {money(s.insiders_bought)} of stock on the open market "
+            "in 90 days].",
         )
     if s["momentum"].strong:
         change = number("momentum", "operating_margin_change") * 100
         yield (
             s["momentum"].score,
-            f"Revenue up {percent(number('momentum', 'revenue_growth'))} on a year ago, "
-            f"operating margin {'up' if change >= 0 else 'down'} {abs(change):.1f} points.",
+            f"[Revenue up {percent(number('momentum', 'revenue_growth'))} on a year ago], "
+            f"[operating margin {'up' if change >= 0 else 'down'} {abs(change):.1f} points].",
         )
 
 
@@ -110,7 +114,10 @@ def risk(s: Specimen) -> str:
     )
 
 
-def bullets(s: Specimen) -> tuple[str, ...]:
-    """At most five lines, best evidence first and the biggest risk always last."""
-    best = sorted(_strengths(s), key=lambda pair: -pair[0])
-    return (*(text for _, text in best[: MAX_BULLETS - 1]), risk(s))
+def bullets(s: Specimen, editor: Editor | None = None) -> tuple[str, ...]:
+    """At most five lines, best evidence first and the biggest risk always last.
+
+    No editor is ever shown the risk, so none can soften it.
+    """
+    best = sorted(_strengths(s), key=lambda pair: -pair[0])[: MAX_BULLETS - 1]
+    return (*polish([text for _, text in best], editor), risk(s))

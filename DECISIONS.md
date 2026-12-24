@@ -102,6 +102,12 @@ A strike held back by the limits is still in the ledger. If it still passes ever
 
 The limits also exist as types in [`config.py`](src/assay/config.py). A config file that raises them does not load.
 
+**An AI model can smooth the wording, but only if asked.** The words are written by rules and need no help, so this is off unless the owner adds a key. It would cost about a cent an alert, and [GitHub's free models](https://github.blog/changelog/2026-07-01-github-models-is-being-fully-retired-on-july-30-2026/) closed in July 2026.
+
+[The editor](src/assay/alerts/polish.py) gets each fact in brackets and has to return every one word for word. Between them it may add only words from a short list, such as *and*, *while* and *yet*. That leaves no way to add a number, in digits or in words, or a name, a reason or an opinion. One breach and its whole version is thrown away. It never sees the biggest risk, so it cannot soften it. It never sees the price or the recipient either.
+
+So far it has only been tested against a stand-in for Claude, because a real call costs money.
+
 ## 8. Where the record lives
 
 **Chosen:** plain JSON on a branch called `state` in this repository. It is free, public, versioned, and outlives any cache.

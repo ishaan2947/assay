@@ -7,6 +7,7 @@ from typing import Any
 
 import pytest
 
+from assay.alerts.polish import MAX_LETTERS, MAX_WORDS
 from assay.alerts.words import bullets, headline, risk
 from assay.config import LAYER_NAMES, LayerName, load
 from assay.record import AcidResult, Evidence, Layer, Specimen
@@ -67,8 +68,9 @@ def test_every_possible_strike_reads_well(strong: tuple[LayerName, ...]) -> None
     assert 4 <= len(lines) <= 5
     for line in lines:
         assert re.search(r"\d", line), line
-        assert len(line.split()) <= 16, line
-        assert len(line) <= 78, line
+        assert len(line.split()) <= MAX_WORDS, line
+        assert len(line) <= MAX_LETTERS, line
+        assert not re.search(r"[\[\]]", line), line
         assert line.endswith(".")
         assert "None" not in line
     assert lines[-1].startswith("Biggest risk: ")

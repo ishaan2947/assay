@@ -4,9 +4,9 @@
 # See DECISIONS.md for the reasoning. Raising a bar is a judgement call. Lowering one because the
 # office has been quiet is not allowed, and nothing in the code can do it for you.
 #
-# A "ramp" is written [zero, full]. At or below `zero` the evidence earns nothing, at `full` it earns
-# all of its points, and in between it is a straight line. When `zero` is larger than `full`, lower
-# values are better. Missing evidence always earns nothing.
+# A "ramp" is written [zero, full]. At or below `zero` the evidence earns nothing, at `full` it
+# earns all of its points, and in between it is a straight line. When `zero` is larger than `full`,
+# lower values are better. Missing evidence always earns nothing.
 #
 # Before it is scored, a measurement is rounded to its `step`, always in the unflattering direction.
 # Those rounded figures are the ones published, so anybody can recompute a score from its page. The
@@ -26,55 +26,81 @@ excluded_sic_ranges = [[6000, 6411], [6500, 6799]]
 [layers.quality]                 # Bedrock: is this a good business?
 strong = 70
 [layers.quality.evidence]
-roic                    = { points = 25, ramp = [0.08, 0.25], step = 0.001 }  # After-tax return on invested capital.
-fcf_margin              = { points = 20, ramp = [0.03, 0.20], step = 0.001 }  # Free cash flow / revenue, trailing year.
-fcf_years_positive      = { points = 15, ramp = [3.0, 5.0], step = 1 }  # Of the last five fiscal years.
-operating_margin        = { points = 15, ramp = [0.05, 0.25], step = 0.001 }
-cash_conversion         = { points = 10, ramp = [0.7, 1.2], step = 0.01 }  # Operating cash flow / net income.
-net_debt_to_ebitda      = { points = 15, ramp = [3.0, 0.5], step = 0.1 }
+# After-tax operating profit / (equity + debt).
+roic = { points = 25, ramp = [0.08, 0.25], step = 0.001 }
+# Free cash flow / revenue, over the latest year.
+fcf_margin = { points = 20, ramp = [0.03, 0.20], step = 0.001 }
+# Of the last five fiscal years, those with positive free cash flow.
+fcf_years_positive = { points = 15, ramp = [3.0, 5.0], step = 1 }
+# Operating profit / revenue, over the latest year.
+operating_margin = { points = 15, ramp = [0.05, 0.25], step = 0.001 }
+# Operating cash flow / net income.
+cash_conversion = { points = 10, ramp = [0.7, 1.2], step = 0.01 }
+# Debt less cash, counted in years of profit before depreciation. Less is better.
+net_debt_to_ebitda = { points = 15, ramp = [3.0, 0.5], step = 0.1 }
 
 [layers.value]                   # Limestone: is it cheap against its own past and its peers?
 strong = 70
 [layers.value.evidence]
-own_ev_ebit_pct         = { points = 20, ramp = [50.0, 10.0], step = 1 }  # Percentile within its own five years.
-own_fcf_yield_pct       = { points = 20, ramp = [50.0, 90.0], step = 1 }
-sector_ebit_yield_pct   = { points = 20, ramp = [50.0, 90.0], step = 1 }  # Percentile among sector peers.
-sector_fcf_yield_pct    = { points = 20, ramp = [50.0, 90.0], step = 1 }
-fcf_yield               = { points = 20, ramp = [0.04, 0.12], step = 0.01 }
+# Price for its operating profit, ranked within its own last five years. Low is cheap.
+own_ev_ebit_pct = { points = 20, ramp = [50.0, 10.0], step = 1 }
+# Free cash flow yield, ranked within its own last five years. High is cheap.
+own_fcf_yield_pct = { points = 20, ramp = [50.0, 90.0], step = 1 }
+# Operating profit / enterprise value, ranked among its sector.
+sector_ebit_yield_pct = { points = 20, ramp = [50.0, 90.0], step = 1 }
+# Free cash flow yield, ranked among its sector.
+sector_fcf_yield_pct = { points = 20, ramp = [50.0, 90.0], step = 1 }
+# Free cash flow / market value.
+fcf_yield = { points = 20, ramp = [0.04, 0.12], step = 0.01 }
 
 [layers.dislocation]             # Breccia: has the price broken away from the business?
 strong = 70
 [layers.dislocation.evidence]
-price_vs_business_gap   = { points = 60, ramp = [0.15, 0.50], step = 0.01 }  # Drawdown minus worst fundamental fall.
-sector_relative_fall    = { points = 25, ramp = [0.05, 0.30], step = 0.01 }  # Drawdown beyond the sector's median.
-sessions_since_low      = { points = 15, ramp = [5.0, 20.0], step = 1 }  # No fresh 52-week low lately.
+# Fall from the 52-week high, less the worst fall in sales, profit or free cash flow.
+price_vs_business_gap = { points = 60, ramp = [0.15, 0.50], step = 0.01 }
+# Fall from the 52-week high, less the median fall in its sector.
+sector_relative_fall = { points = 25, ramp = [0.05, 0.30], step = 0.01 }
+# Trading days since its 52-week low, so that it is not still falling.
+sessions_since_low = { points = 15, ramp = [5.0, 20.0], step = 1 }
 
 [layers.conviction]              # Conglomerate: are several insiders buying with their own money?
 strong = 70
 window_days = 90
 [layers.conviction.evidence]
-distinct_buyers         = { points = 35, ramp = [1.0, 4.0], step = 1 }  # One buyer is not a cluster.
-dollars_bought_log10    = { points = 25, ramp = [5.0, 6.5], step = 0.01 }  # $100 thousand up to about $3 million.
-senior_buyers           = { points = 15, ramp = [0.0, 1.0], step = 1 }  # Chief executive, finance chief or chair.
-median_stake_increase   = { points = 10, ramp = [0.02, 0.25], step = 0.01 }
-buy_share_of_flow       = { points = 15, ramp = [0.5, 0.95], step = 0.01 }  # Bought / (bought + sold).
+# People, not purchases. One buyer is not a cluster.
+distinct_buyers = { points = 35, ramp = [1.0, 4.0], step = 1 }
+# From $100 thousand up to about $3 million, on a logarithmic scale.
+dollars_bought_log10 = { points = 25, ramp = [5.0, 6.5], step = 0.01 }
+# Chief executive, finance chief or chair.
+senior_buyers = { points = 15, ramp = [0.0, 1.0], step = 1 }
+# How much the typical buyer added to what they already held.
+median_stake_increase = { points = 10, ramp = [0.02, 0.25], step = 0.01 }
+# Bought / (bought + sold), over all insiders.
+buy_share_of_flow = { points = 15, ramp = [0.5, 0.95], step = 0.01 }
 
 [layers.momentum]                # Greensand: is the business itself improving?
 strong = 70
 [layers.momentum.evidence]
-revenue_growth          = { points = 20, ramp = [0.0, 0.15], step = 0.001 }  # Latest quarter against a year earlier.
-revenue_acceleration    = { points = 15, ramp = [0.0, 0.05], step = 0.001 }
-operating_margin_change = { points = 25, ramp = [0.0, 0.03], step = 0.001 }  # Trailing year against the year before.
+# Latest quarter against the same quarter a year earlier.
+revenue_growth = { points = 20, ramp = [0.0, 0.15], step = 0.001 }
+# How much faster that is than the growth one quarter before.
+revenue_acceleration = { points = 15, ramp = [0.0, 0.05], step = 0.001 }
+# Latest year against the year before.
+operating_margin_change = { points = 25, ramp = [0.0, 0.03], step = 0.001 }
+# Latest year against the year before.
 operating_income_growth = { points = 25, ramp = [0.0, 0.25], step = 0.01 }
-quarters_growing        = { points = 15, ramp = [2.0, 4.0], step = 1 }  # Of the last four.
+# Of the last four quarters, those with more revenue than a year earlier.
+quarters_growing = { points = 15, ramp = [2.0, 4.0], step = 1 }
 
 [composite]
 # How much each layer counts towards the overall grade. Must add up to 100.
 weights = { quality = 25, value = 20, dislocation = 20, conviction = 15, momentum = 20 }
 
 [specimen]
-exceptional = 85                 # A layer scoring this much carries gold, one vein for each piece of
-max_veins = 3                    # evidence that earned full marks, up to this many.
+# A layer that scores this much carries gold: one vein for each piece of evidence that earned full
+# marks, up to a limit.
+exceptional = 85
+max_veins = 3
 
 [finalists]
 # Good enough to be worth destroying: these go to the acid test and into the public core library.
@@ -100,8 +126,9 @@ earnings_blackout_days = 7       # Do not strike just before results.
 deal_lookback_days = 270         # A pending takeover caps the upside.
 shock_fall = 0.20                # A one-day fall this big means news the filings do not show yet...
 shock_window_sessions = 10       # ...if it happened this recently.
-min_fall_before_report = 0.5     # Share of the fall that came before the latest report. If most of it
-                                 # came afterwards, the numbers cannot yet say whether it is deserved.
+# Share of the fall that came before the latest report. If most of it came afterwards, the accounts
+# cannot yet say whether it was deserved.
+min_fall_before_report = 0.5
 
 [strike]
 min_grade = 75                   # The very high overall bar.
@@ -129,7 +156,7 @@ min_insider_coverage = 0.98
 [ledger]
 grade_after_days = [30, 90, 180, 365]
 benchmark = "SPY"
-min_results_to_average = 10      # Fewer than this and an average would only mislead, so none is shown.
+min_results_to_average = 10      # With fewer, an average would only mislead, so none is shown.
 
 [backtest]
 # Costs are charged on the way in and on the way out.

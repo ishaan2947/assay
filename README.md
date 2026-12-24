@@ -24,6 +24,8 @@ It finds ideas to research. It never trades, and it never says to buy.
   <em>A sample. The company is invented, and so are its numbers.</em>
 </p>
 
+The words are written by fixed rules. If you add a key, Claude may smooth them, but a version that changes a fact is thrown away.
+
 There is at most one a day, two in any 30 days, and one per company in 90 days. Code enforces those limits, a config file that loosens them is refused, and nothing can lower the bar because it has been quiet. A run that fails opens an issue here instead of sending mail.
 
 ## The core sample

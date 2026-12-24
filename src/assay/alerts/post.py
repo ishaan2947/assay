@@ -7,6 +7,7 @@ from collections.abc import Callable
 from datetime import datetime
 
 from assay.alerts.email import compose
+from assay.alerts.polish import Editor
 from assay.alerts.providers import DeliveryError, EmailProvider
 from assay.config import Config
 from assay.data.prices import PriceProvider
@@ -31,6 +32,7 @@ def send_waiting(
     site: str,
     clock: Callable[[], datetime],
     checkpoint: Callable[[], None] = lambda: None,
+    editor: Editor | None = None,
 ) -> int:
     """Send every alert it is safe to send, saving a receipt after each. Returns how many went.
 
@@ -46,8 +48,9 @@ def send_waiting(
         if price is None:
             raise DeliveryError(f"no closing price for {letter.ticker} on {letter.session}")
         email = compose(
-            specimen, price=price, on=letter.session, config=config, site=site, key=letter.key
-        )
+            specimen, price=price, on=letter.session, config=config, site=site,
+            key=letter.key, editor=editor,
+        )  # fmt: skip
         state.outbox.settle(letter, "attempted", clock())
         state.save()
         checkpoint()

@@ -20,6 +20,7 @@ import polars.selectors as cs
 
 from assay import config
 from assay.alerts.email import compose
+from assay.alerts.polish import Claude, Editor
 from assay.alerts.post import send_waiting
 from assay.alerts.providers import (
     RESEND_SENDER,
@@ -116,6 +117,12 @@ def _mailer() -> EmailProvider:
     return Resend(_secret("RESEND_API_KEY"), sender=sender)
 
 
+def _editor() -> Editor | None:
+    """Nobody, unless the owner has set a key, because this is the one step that is not free."""
+    key = os.environ.get("ANTHROPIC_API_KEY", "").strip()
+    return Claude(key) if key else None
+
+
 class _BrokenPrices(AlpacaPrices):
     """Fails like a real outage, to prove that failures get reported."""
 
@@ -207,7 +214,7 @@ def send(args: argparse.Namespace) -> int:
 
     sent = send_waiting(
         state, rules, _prices(rules), _mailer(), _secret("ALERT_EMAIL"),
-        Edition.from_environment().url, _now, checkpoint,
+        Edition.from_environment().url, _now, checkpoint, _editor(),
     )  # fmt: skip
     print(f"Alerts accepted for delivery: {sent}.")
     _summary(["## Alerts", "", f"Accepted for delivery: {sent}."])
@@ -275,6 +282,7 @@ def test_email(args: argparse.Namespace) -> int:
         struck, price=market.close(struck.ticker, STORY_ENDS), on=STORY_ENDS,
         config=_demo_rules(), site=f"{Edition.from_environment().url}demo/",
         key=f"test-{os.environ.get('GITHUB_RUN_ID') or uuid.uuid4().hex}", test=True,
+        editor=_editor(),
     )  # fmt: skip
     receipt = provider.send(email, to)
     print(f"{provider.name} accepted the test email: {receipt}")
