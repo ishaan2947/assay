@@ -7,6 +7,7 @@ same day can be run twice without consequence.
 from __future__ import annotations
 
 import logging
+import multiprocessing
 import os
 from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -132,7 +133,8 @@ def _examine_all[K, T](
     """Spread the slow part over every processor when there is enough of it to be worth it."""
     if expected < 200:
         return [work(job) for job in jobs]
-    with ProcessPoolExecutor(max_workers=os.cpu_count()) as pool:
+    fresh = multiprocessing.get_context("spawn")  # Forking a process with threads can freeze it.
+    with ProcessPoolExecutor(max_workers=os.cpu_count(), mp_context=fresh) as pool:
         return list(pool.map(work, jobs, chunksize=16))
 
 
@@ -148,7 +150,7 @@ def market_value(f: Fundamentals, history: PriceHistory, price: float) -> float 
     if f.shares is not None and f.shares_on is not None:
         issued = f.shares * history.factor_on(f.shares_on)
     elif f.diluted_shares is not None:
-        issued = f.diluted_shares * history.factor_on(f.period_end)
+        issued = f.diluted_shares * history.factor_on(f.reported_on)
     else:
         return None
     return issued * price

@@ -115,11 +115,14 @@ def share_count(f: Fundamentals, history: PriceHistory) -> float | None:
     Companies with several share classes sometimes report just one of them, which would make the
     whole company look absurdly cheap. The average used for earnings per share covers every class,
     so a count well below it is not believed. When both hold up, the larger is used.
+
+    Accounts restate the average for any split up to the day they are released, whichever period
+    they describe, so only splits after that day are still to be allowed for.
     """
     if f.shares is None or f.shares_on is None or f.diluted_shares is None:
         return None
     issued = f.shares * history.factor_on(f.shares_on)
-    average = f.diluted_shares * history.factor_on(f.period_end)
+    average = f.diluted_shares * history.factor_on(f.reported_on)
     return max(issued, average) if issued >= _MIN_SHARE_AGREEMENT * average > 0 else None
 
 
@@ -145,19 +148,26 @@ def month_ends(day: date, months: int) -> list[date]:
 
 
 def own_history(
-    timeline: Sequence[Fundamentals], history: PriceHistory, day: date, months: int = 60
+    timeline: Sequence[Fundamentals],
+    history: PriceHistory,
+    day: date,
+    months: int = 60,
+    seen: dict[date, Valuation | None] | None = None,
 ) -> list[Valuation | None]:
     """The stock's valuation at each month end, using only what was known at the time.
 
-    Months that cannot be valued stay in the list as ``None``.
+    Months that cannot be valued stay in the list as ``None``. A valuation depends on nothing but
+    its own date, so a caller asking about many days can pass ``seen`` to work each out just once.
     """
-    out: list[Valuation | None] = []
+    seen = {} if seen is None else seen
     i = len(timeline) - 1
-    for when in month_ends(day, months):
+    dates = month_ends(day, months)
+    for when in dates:
         while i >= 0 and timeline[i].filed > when:
             i -= 1
-        out.append(valuation(timeline[i], history, when) if i >= 0 else None)
-    return out
+        if when not in seen:
+            seen[when] = valuation(timeline[i], history, when) if i >= 0 else None
+    return [seen[when] for when in dates]
 
 
 def rank_among(value: float | None, peers: Sequence[float | None]) -> float | None:
@@ -202,7 +212,7 @@ class Peers:
         return statistics.median(1.0 if f is None else f for f in self.falls)
 
 
-def value(now: Valuation | None, past: Sequence[Valuation | None], peers: Peers) -> Measured:
+def value(now: Valuation | None, past: Sequence[Valuation | None]) -> Measured:
     if now is None:
         return {}
     ebit_rank = _rank_in_past(now.ebit_yield, [v.ebit_yield if v else None for v in past])
@@ -212,8 +222,6 @@ def value(now: Valuation | None, past: Sequence[Valuation | None], peers: Peers)
         "own_fcf_yield_pct": _rank_in_past(
             now.fcf_yield, [v.fcf_yield if v else None for v in past]
         ),
-        "sector_ebit_yield_pct": rank_among(now.ebit_yield, peers.ebit_yields),
-        "sector_fcf_yield_pct": rank_among(now.fcf_yield, peers.fcf_yields),
         "fcf_yield": now.fcf_yield,
     }
 
@@ -255,13 +263,11 @@ def business_decline(f: Fundamentals) -> float:
     return min(1.0, worst)
 
 
-def dislocation(f: Fundamentals, drop: Fall | None, peers: Peers) -> Measured:
+def dislocation(f: Fundamentals, drop: Fall | None) -> Measured:
     if drop is None:
         return {}
-    typical = peers.median_fall
     return {
         "price_vs_business_gap": drop.depth - business_decline(f),
-        "sector_relative_fall": None if typical is None else drop.depth - typical,
         "sessions_since_low": float(drop.sessions_since_low),
     }
 
@@ -306,6 +312,46 @@ def momentum(f: Fundamentals) -> Measured:
     }
 
 
+Layers = Mapping[LayerName, Measured]
+
+
+def alone(
+    f: Fundamentals,
+    now: Valuation | None,
+    past: Sequence[Valuation | None],
+    drop: Fall | None,
+    activity: InsiderActivity | None,
+) -> Layers:
+    """Everything that can be measured without looking at another company."""
+    return {
+        "quality": quality(f),
+        "value": value(now, past),
+        "dislocation": dislocation(f, drop),
+        "conviction": conviction(activity),
+        "momentum": momentum(f),
+    }
+
+
+def among(now: Valuation | None, drop: Fall | None, peers: Peers) -> Layers:
+    """The three measurements that compare a stock with the rest of its sector."""
+    typical = peers.median_fall
+    return {
+        "value": {}
+        if now is None
+        else {
+            "sector_ebit_yield_pct": rank_among(now.ebit_yield, peers.ebit_yields),
+            "sector_fcf_yield_pct": rank_among(now.fcf_yield, peers.fcf_yields),
+        },
+        "dislocation": {}
+        if drop is None
+        else {"sector_relative_fall": None if typical is None else drop.depth - typical},
+    }
+
+
+def together(first: Layers, second: Layers) -> Layers:
+    return {layer: {**measured, **second.get(layer, {})} for layer, measured in first.items()}
+
+
 def everything(
     f: Fundamentals,
     now: Valuation | None,
@@ -313,12 +359,6 @@ def everything(
     drop: Fall | None,
     activity: InsiderActivity | None,
     peers: Peers,
-) -> Mapping[LayerName, Measured]:
+) -> Layers:
     """All five layers at once."""
-    return {
-        "quality": quality(f),
-        "value": value(now, past, peers),
-        "dislocation": dislocation(f, drop, peers),
-        "conviction": conviction(activity),
-        "momentum": momentum(f),
-    }
+    return together(alone(f, now, past, drop, activity), among(now, drop, peers))

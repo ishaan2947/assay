@@ -89,7 +89,8 @@ def test_forgetting_any_fundamental_never_raises_any_layer(data: st.DataObject) 
         falls=tuple(data.draw(st.lists(st.floats(0, 0.8), min_size=15, max_size=15))),
     )
     forgotten = data.draw(st.sets(st.sampled_from(OPTIONAL), min_size=1))
-    poorer = dataclasses.replace(f, **dict.fromkeys(forgotten))
+    unknown: dict[str, Any] = dict.fromkeys(forgotten)
+    poorer = dataclasses.replace(f, **unknown)
 
     whole = assess(f, PAST, measure.valuation(f, HISTORY, DAY), DROP, peers)
     partial = assess(poorer, PAST, measure.valuation(poorer, HISTORY, DAY), DROP, peers)
@@ -165,29 +166,28 @@ def test_dislocation_needs_the_business_to_have_held_up() -> None:
     drop = measure.fall(history, DAY, 200)
     assert drop is not None
     assert drop.depth == pytest.approx(0.48, abs=0.01)
-    steady = measure.dislocation(NOW, drop, measure.Peers())["price_vs_business_gap"]
+    steady = measure.dislocation(NOW, drop)["price_vs_business_gap"]
     assert steady == pytest.approx(0.48, abs=0.01)
 
     assert NOW.revenue is not None
     shrinking = dataclasses.replace(NOW, revenue_prior=NOW.revenue * 2)
-    gap = measure.dislocation(shrinking, drop, measure.Peers())["price_vs_business_gap"]
+    gap = measure.dislocation(shrinking, drop)["price_vs_business_gap"]
     assert gap is not None
     assert gap < 0
 
     unknown = dataclasses.replace(NOW, free_cash_flow_prior=None)
-    gap = measure.dislocation(unknown, drop, measure.Peers())["price_vs_business_gap"]
+    gap = measure.dislocation(unknown, drop)["price_vs_business_gap"]
     assert gap is not None
     assert gap < 0
 
 
 def test_a_stock_that_got_cheaper_ranks_cheap_against_its_own_past() -> None:
-    peers = measure.Peers()
     cheap, dear = prices(100, 100, 40), prices(40, 40, 100)
     results = []
     for history in (cheap, dear):
         past = measure.own_history(TIMELINE, history, DAY)
         now = measure.valuation(NOW, history, DAY)
-        results.append(measure.value(now, past, peers))
+        results.append(measure.value(now, past))
     assert results[0]["own_ev_ebit_pct"] is not None
     assert results[1]["own_ev_ebit_pct"] is not None
     assert results[0]["own_ev_ebit_pct"] < 10
@@ -203,6 +203,15 @@ def test_history_uses_only_what_was_known_each_month() -> None:
     then = DAY - timedelta(days=round(30.4375 * 24))
     known = [f for f in TIMELINE if f.filed <= then][-1]
     assert earlier == measure.valuation(known, history, then)
+
+
+def test_remembering_valuations_changes_nothing_but_the_speed() -> None:
+    seen: dict[date, measure.Valuation | None] = {}
+    for ago in (0, 7, 14, 400, 7):
+        day = DAY - timedelta(days=ago)
+        known = [f for f in TIMELINE if f.filed <= day]
+        fresh = measure.own_history(known, HISTORY, day)
+        assert measure.own_history(known, HISTORY, day, seen=seen) == fresh
 
 
 def test_priced_below_its_cash_is_the_cheapest_reading_not_a_missing_one() -> None:
@@ -246,13 +255,38 @@ def test_a_share_count_that_covers_one_class_only_is_not_believed() -> None:
     )
 
 
-def test_a_split_after_the_quarter_does_not_look_like_a_missing_share_class() -> None:
-    """The average is from before a 2-for-1 split and the cover page count from after it."""
+@pytest.mark.parametrize(
+    ("last_day_before", "counted", "averaged"),
+    [
+        pytest.param("period_end", 2, 2, id="before the cover page count"),
+        pytest.param("shares_on", 1, 2, id="between that count and the release"),
+        pytest.param("reported_on", 1, 1, id="after the release"),
+    ],
+)
+def test_a_split_is_allowed_for_exactly_once(
+    last_day_before: str, counted: int, averaged: int
+) -> None:
+    """A 2-for-1 split doubles the cover page count only once it has happened. The average is
+    doubled by the accounts themselves for any split up to the day they are released."""
     assert NOW.shares is not None
     assert NOW.shares_on is not None
-    days = [NOW.period_end - timedelta(days=9), NOW.shares_on, DAY]
-    history = PriceHistory.build(days, [50, 50, 50], [2, 1, 1])
-    split = dataclasses.replace(NOW, shares=NOW.shares * 2)
+    assert NOW.diluted_shares is not None
+    assert NOW.period_end < NOW.shares_on < NOW.reported_on < DAY
+    eve: date = getattr(NOW, last_day_before)
+    days = [NOW.period_end - timedelta(days=9), eve, eve + timedelta(days=1), DAY]
+    history = PriceHistory.build(days, [50, 50, 50, 50], [2, 2, 1, 1])
+    split = dataclasses.replace(
+        NOW, shares=NOW.shares * counted, diluted_shares=NOW.diluted_shares * averaged
+    )
     now = measure.valuation(split, history, DAY)
     assert now is not None
-    assert now.market_value == pytest.approx(50 * NOW.diluted_shares * 2)  # type: ignore[operator]
+    assert now.market_value == pytest.approx(50 * NOW.diluted_shares * 2)
+
+
+def test_accounts_that_forget_a_split_do_not_look_like_a_missing_share_class() -> None:
+    assert NOW.shares is not None
+    days = [NOW.period_end, NOW.period_end + timedelta(days=1), DAY]
+    history = PriceHistory.build(days, [50, 50, 50], [2, 1, 1])
+    now = measure.valuation(dataclasses.replace(NOW, shares=NOW.shares * 2), history, DAY)
+    assert now is not None
+    assert now.market_value == pytest.approx(50 * NOW.shares * 2)
