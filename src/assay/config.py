@@ -143,6 +143,7 @@ class Health(_Section):
 class Ledger(_Section):
     grade_after_days: list[PositiveInt]
     benchmark: str
+    min_results_to_average: Annotated[int, Field(ge=10)]
 
 
 class Backtest(_Section):

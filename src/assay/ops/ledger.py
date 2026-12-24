@@ -102,11 +102,15 @@ class Ledger:
     def save(self, path: Path) -> None:
         """Write the ledger, refusing to drop or alter anything already on disk."""
         self.verify()
-        text = "".join(f"{_canonical(entry)}\n" for entry in self.entries)
+        text = "".join(f"{line}\n" for line in self.lines())
         if path.exists() and not text.startswith(path.read_text(encoding="utf-8")):
             raise LedgerError("refusing to rewrite history: the ledger is append-only")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
+
+    def lines(self) -> Iterator[str]:
+        """Every entry exactly as it is stored and hashed."""
+        return (_canonical(entry) for entry in self.entries)
 
     @property
     def head(self) -> str:

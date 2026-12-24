@@ -1,0 +1,51 @@
+{% extends "base.html.j2" %}
+{% block title %}The ledger: every strike and how it turned out | ASSAY{% endblock %}
+{% block description %}Every stock ASSAY has ever struck, with its date, its price and how it did against {{ config.ledger.benchmark }}. Nothing is edited or removed.{% endblock %}
+{% block main %}
+<section class="wide ledger">
+  <h1>The ledger</h1>
+  {% if entries %}
+  <p class="lead">Every strike ever made, whether or not it worked. Each one is compared with {{ config.ledger.benchmark }} after {{ config.ledger.grade_after_days | listed }} days, starting from the next session's close, because that is the first price anybody reading about it could have paid.</p>
+  {% if averages %}
+  <table class="averages">
+    <caption>The middle result at each distance, shadow mode included</caption>
+    <thead><tr><th scope="col">After</th><th scope="col" class="n">Measured</th><th scope="col" class="n">Strikes</th><th scope="col" class="n">{{ config.ledger.benchmark }}</th><th scope="col" class="n">Beat {{ config.ledger.benchmark }}</th></tr></thead>
+    <tbody>
+    {% for a in averages %}
+      <tr><td>{{ a.days }} days</td><td class="n">{{ a.count }}</td><td class="n">{{ a.stock | signed }}</td><td class="n">{{ a.benchmark | signed }}</td><td class="n">{{ a.ahead }} of {{ a.count }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>There are too few results to average. A typical figure will appear here once {{ config.ledger.min_results_to_average }} strikes have been measured at the same distance.</p>
+  {% endif %}
+  <ol class="entries" reversed>
+  {% for e in entries %}
+    <li class="entry" id="{{ e.strike.id }}">
+      <header>
+        <h2>{% if e.page %}<a href="{{ root }}specimens/{{ e.page }}/">{{ e.strike.name }}</a>{% else %}{{ e.strike.name }}{% endif %}</h2>
+        <p>{{ e.strike.ticker }}, struck on {{ e.strike.session | day }} with a grade of {{ e.strike.grade | tenths }}</p>
+        {% if e.strike.mode == "shadow" %}<p class="shadow-tag">Shadow mode: logged during the trial, not emailed</p>{% endif %}
+      </header>
+      <dl>
+        <div class="price"><dt>Close when struck</dt><dd>{% if e.close %}<a href="{{ e.close.source }}">${{ "{:,.2f}".format(e.close.price) }}</a>{% else %}<small>shown once the SEC publishes it, within about six weeks</small>{% endif %}</dd></div>
+        <div class="price"><dt>Measured from {{ e.start_day | day }}</dt><dd>{% if e.start %}<a href="{{ e.start.source }}">${{ "{:,.2f}".format(e.start.price) }}</a>{% else %}<small>to follow</small>{% endif %}</dd></div>
+        {% for r in e.results %}
+        <div class="result{{ ' ahead' if r.mark and r.mark.excess > 0 else ' behind' if r.mark }}"><dt>{{ r.days }} days</dt><dd>{% if r.mark %}{{ r.mark.stock_return | signed }} <small>{{ config.ledger.benchmark }} {{ r.mark.benchmark_return | signed }}{% if r.mark.stopped_trading %}. Left the exchange on {{ r.mark.stopped_trading | day }}{% endif %}</small>{% else %}<small>due {{ r.due | day }}</small>{% endif %}</dd></div>
+        {% endfor %}
+      </dl>
+    </li>
+  {% endfor %}
+  </ol>
+  {% else %}
+  <p class="lead">Nothing here yet. {% if opened %}In {{ counted(sessions, "session") }} since {{ opened | day }}, no stock has passed every test.{% else %}The first survey has not run yet.{% endif %}</p>
+  <p>When one does, it is entered here the same night with its grade and its date, whether or not it ever does well. It is then compared with {{ config.ledger.benchmark }} after {{ config.ledger.grade_after_days | listed }} days, starting from the next session's close, because that is the first price anybody reading about it could have paid.</p>
+  {% endif %}
+  <section class="small-print">
+    <h2>Why you can trust the order of events</h2>
+    <p>Each entry carries a fingerprint of the entry before it, so changing or removing an old one would break every one after it. The ledger is also kept in the project's public history, where each night's version can be compared with the last.</p>
+    <p>It holds {{ counted(length, "entry", "entries") }}. {% if length %}The latest fingerprint is <code>{{ head[:16] }}</code>. {% endif %}<a href="{{ root }}data/ledger.jsonl">Download the ledger</a></p>
+    <p>Share prices from the data feed may not be republished, so the prices shown here are the ones the SEC itself publishes a few weeks later. Returns count dividends and splits, and are given to the nearest whole percent.</p>
+  </section>
+</section>
+{% endblock %}

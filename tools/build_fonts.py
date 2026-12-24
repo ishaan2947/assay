@@ -1,9 +1,10 @@
-"""Build the "Assay Engraved" fonts from Routed Gothic (SIL Open Font License 1.1).
+"""Build ASSAY's fonts from two open ones (both SIL Open Font License 1.1).
 
-Two changes: the numeral 1 gains a flag so that 81 can never be misread, and the fonts are cut down
-to the characters ASSAY uses. The licence reserves the original name, hence the new one.
+"Assay Engraved" comes from Routed Gothic. Two changes: the numeral 1 gains a flag so that 81 can
+never be misread, and the fonts are cut down to the characters ASSAY uses. The licence reserves the
+original name, hence the new one. The body text is National Park, cut down but otherwise untouched.
 
-    python tools/build_fonts.py path/to/routed-gothic/dist/ttf
+    python tools/build_fonts.py path/to/routed-gothic/dist/ttf path/to/NationalPark[wght].ttf
 """
 
 from __future__ import annotations
@@ -16,10 +17,12 @@ from fontTools import subset
 from fontTools.pens.recordingPen import DecomposingRecordingPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
+from fontTools.varLib import instancer
 
 OUT = Path(__file__).resolve().parents[1] / "src" / "assay" / "assets" / "fonts"
 FACES = {"regular": "routed-gothic", "wide": "routed-gothic-wide", "narrow": "routed-gothic-narrow"}
 CHARACTERS = "".join(map(chr, range(0x20, 0x7F))) + "–—‘’“”•·×°±÷→←↑↓≤≥§©…½¼"
+BODY_CHARACTERS = CHARACTERS + "−" + "".join(map(chr, range(0xA1, 0x180)))
 
 
 def flag_the_one(font: TTFont) -> None:
@@ -83,8 +86,22 @@ def rename(font: TTFont, face: str) -> None:
         names.removeNames(nameID=name_id)
 
 
+def cut_body_font(source: Path) -> None:
+    font = TTFont(source, lazy=False)
+    options = subset.Options(layout_features=["kern", "mark", "tnum", "ccmp"], hinting=False)
+    cutter = subset.Subsetter(options)
+    cutter.populate(text=BODY_CHARACTERS)
+    cutter.subset(font)
+    font = instancer.instantiateVariableFont(font, {"wght": (400, 700)})
+    font["head"].modified = font["head"].created
+    font.recalcTimestamp = False
+    font.flavor = "woff2"
+    font.save(OUT / "national-park.woff2")
+
+
 def main() -> None:
     source = Path(sys.argv[1])
+    cut_body_font(Path(sys.argv[2]))
     for face, filename in FACES.items():
         font = TTFont(source / f"{filename}.ttf")
         flag_the_one(font)

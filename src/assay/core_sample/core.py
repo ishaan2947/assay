@@ -19,6 +19,16 @@ from assay.core_sample.prng import Stream
 
 INK = "#17160f"
 RUN_CM = 100.0
+#: Light falls on the core from the upper left, whatever the rock.
+ROUNDNESS = (
+    '<stop stop-color="#0b0a08" stop-opacity=".66"/>'
+    '<stop offset=".1" stop-color="#0b0a08" stop-opacity=".34"/>'
+    '<stop offset=".27" stop-color="#fff" stop-opacity=".2"/>'
+    '<stop offset=".36" stop-color="#fff" stop-opacity=".05"/>'
+    '<stop offset=".62" stop-color="#0b0a08" stop-opacity=".1"/>'
+    '<stop offset=".86" stop-color="#0b0a08" stop-opacity=".42"/>'
+    '<stop offset="1" stop-color="#0b0a08" stop-opacity=".72"/>'
+)
 
 
 def in_tenths(centimetres: float) -> str:
@@ -210,13 +220,7 @@ def draw(spec: CoreSpec, *, radius: float = 90.0, cm: float = 5.4) -> Drawing:
         )
     )
     defs.append(
-        f'<linearGradient id="{uid}s"><stop stop-color="#0b0a08" stop-opacity=".66"/>'
-        '<stop offset=".1" stop-color="#0b0a08" stop-opacity=".34"/>'
-        '<stop offset=".27" stop-color="#fff" stop-opacity=".2"/>'
-        '<stop offset=".36" stop-color="#fff" stop-opacity=".05"/>'
-        '<stop offset=".62" stop-color="#0b0a08" stop-opacity=".1"/>'
-        '<stop offset=".86" stop-color="#0b0a08" stop-opacity=".42"/>'
-        '<stop offset="1" stop-color="#0b0a08" stop-opacity=".72"/></linearGradient>'
+        f'<linearGradient id="{uid}s">{ROUNDNESS}</linearGradient>'
         f'<clipPath id="{uid}o"><path d="{shape}"/></clipPath>'
     )
     whole = (

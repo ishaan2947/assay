@@ -1,0 +1,139 @@
+{% extends "base.html.j2" %}
+{% import "parts.html.j2" as parts with context %}
+{% block title %}ASSAY: a stock market drill that is quiet on purpose{% endblock %}
+{% block main %}
+<section class="survey">
+  <div class="wide">
+    <div class="survey-words">
+    {% if not run %}
+      <h1>The drill has not started yet</h1>
+      <p class="lead">ASSAY will survey the US stock market after every close, and stay quiet unless something is exceptional. Its first survey has not run yet.</p>
+    {% else %}
+      {% if fresh %}
+      <h1>{{ "One strike" if fresh | length == 1 else spelled(fresh | length) ~ " strikes" }}</h1>
+      <p class="lead">On {{ run.session | long_day }}, {% for f in fresh %}<a href="specimens/{{ f.specimen }}/">{{ f.name }}</a>{{ " and " if loop.revindex == 2 else ", " if not loop.last }}{% endfor %} passed every test. That makes {{ "it" if fresh | length == 1 else "them" }} worth researching, and nothing more than that.</p>
+      {% else %}
+      <h1><span data-silence-from="{{ silence.since }}">{{ counted(silence.days, "day") }}</span> of silence</h1>
+      <p class="lead">ASSAY drills the US stock market after every close and stays quiet unless something is exceptional. On {{ run.session | long_day }}, {% if standing %}nothing new was. {% for f in standing %}<a href="specimens/{{ f.specimen }}/">{{ f.ticker }}</a>{{ " and " if loop.revindex == 2 else ", " if not loop.last }}{% endfor %}, logged earlier, would still pass.{% else %}nothing was.{% endif %}</p>
+      {% endif %}
+      <dl class="tally">
+      {% for key, word in (("scanned", "scanned"), ("drilled", "drilled"), ("acid_tested", "acid tested"), ("struck", "struck")) %}
+        <div><dt>{{ word }}</dt><dd>{{ "{:,}".format(run.counts[key]) }}</dd></div>
+      {% endfor %}
+      </dl>
+      <p class="status">
+      {% if status.live %}
+        <strong class="lamp live">Live</strong> since {{ status.live_since | day }}.
+      {% elif status.held_back %}
+        <strong class="lamp">Shadow mode</strong>, because its trial has not been passed yet. Strikes are logged, not emailed.
+      {% elif status.earliest_live %}
+        <strong class="lamp">Shadow mode</strong> until {{ status.earliest_live | day }} at the earliest. Strikes are logged, not emailed.
+      {% else %}
+        <strong class="lamp">Shadow mode</strong>. Strikes are logged, not emailed. The 14-day trial starts with the first scheduled run.
+      {% endif %}
+        <br>Last successful run: {{ status.finished | new_york }} in New York<span data-ago="{{ status.finished.isoformat() }}"></span>.
+      </p>
+      {% if status.trouble %}
+      <p class="trouble">The run for {{ status.trouble_on | day }} did not finish: {{ status.trouble | join(" ") }}</p>
+      {% endif %}
+      <p class="trouble" data-due="{{ status.due.isoformat() }}" hidden>A newer survey should have been published by now, so something is wrong. What you see here is out of date.</p>
+    {% endif %}
+    </div>
+  </div>
+  {% if run %}
+  <picture class="ground">
+    <source media="(min-width: 1000px)" srcset="ground-wide.svg"{{ sizes.wide }}>
+    <source media="(min-width: 600px)" srcset="ground-medium.svg"{{ sizes.medium }}>
+    <img src="ground-narrow.svg"{{ sizes.narrow }} alt="{{ ground_words }}">
+  </picture>
+  {% endif %}
+</section>
+
+{% if run %}
+<section class="tray" aria-labelledby="tray-title">
+  <div class="wide">
+    <p class="caption">Each grain above is one listed company. The ones turned away lie near the surface, under the reason. The rest were graded from 0 to 100, and sank as deep as their grade.</p>
+    {% if cores %}
+    <h2 id="tray-title">{{ spelled(cores | length) }} went to the acid test</h2>
+    <p class="lead">These had a grade of {{ "%g" | format(config.finalists.min_grade) }} or more and at least two strong layers. The length of a core is its grade, and a break in it is a veto.</p>
+    {{ parts.tray(cores, root, config.strike.min_grade) }}
+    {% else %}
+    <h2 id="tray-title">Nothing was worth acid testing</h2>
+    <p class="lead">No stock reached a grade of {{ "%g" | format(config.finalists.min_grade) }} with at least two strong layers. <a href="library/">Cores from other days</a> are in the library.</p>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+<section class="wide key" aria-labelledby="key-title">
+  <div class="key-words">
+    <h2 id="key-title">How to read a core</h2>
+    <p>A flawless stock would fill the barrel: 100 cm of core. Each layer is as thick as the points it earned, so weak evidence leaves a thin core.</p>
+    <p>Gold runs only through a layer that scores {{ "%g" | format(config.specimen.exceptional) }} or more. A break means one of the {{ ACID | length }} acid tests found something that rules the stock out, whatever its grade.</p>
+    <p>If a figure is missing, it earns nothing. A gap in the data can only ever count against a stock.</p>
+  </div>
+  <ol class="rocks">
+  {% for name in SURFACE_FIRST %}
+    <li class="rock w{{ "%g" | format(config.composite.weights[name]) }}">
+      <span class="rock-picture">
+        {% if loop.first %}<img class="cap" src="rocks/cap.svg" width="184" height="29" alt="">{% endif %}
+        <img class="run" src="rocks/{{ name }}.svg" width="184" height="460" alt="">
+      </span>
+      <div>
+        <h3>{{ LAYERS[name][0] }} <span>{{ ROCKS[name].name }}, up to {{ "%g" | format(config.composite.weights[name]) }} cm</span></h3>
+        <p>{{ LAYERS[name][1] }} {{ KEY[name] }}</p>
+      </div>
+    </li>
+  {% endfor %}
+  </ol>
+</section>
+
+<section class="bar-section" aria-labelledby="bar-title">
+  <div class="wide">
+    <h2 id="bar-title">The bar never comes down</h2>
+    <div class="bar-words">
+      <p>To be a strike, a stock has to do all of this on the same day:</p>
+      <ul>
+        <li>score at least {{ "%g" | format(config.strike.min_grade) }} of 100 overall</li>
+        <li>have {{ spelled(config.strike.min_strong_layers) | lower }} or more layers that are strong on their own</li>
+        <li>get through all {{ ACID | length }} acid tests, each one answered</li>
+        <li>have accounts no more than {{ config.strike.max_fundamentals_age_days }} days old, with hardly a figure missing</li>
+      </ul>
+      <p>If one does, a single short email goes out. There is never more than one in a day, two in any 30 days, or two about the same company in {{ config.alerts.ticker_cooldown_days }} days. On all the other days, nothing is sent at all.</p>
+    </div>
+    {% if holes %}
+    <figure class="depths">
+      <figcaption>The best grade of each recent session. {% if holes | selectattr("struck") | list %}The gold ones were strikes.{% else %}None has been a strike.{% endif %}{% if holes | rejectattr("struck") | selectattr("grade", "ge", config.strike.min_grade) | list %} The grey ones that pass the bar were stopped by the acid test or another rule.{% endif %}</figcaption>
+      <div class="depths-wide">{{ depths_wide | safe }}</div>
+      <div class="depths-narrow">{{ depths_narrow | safe }}</div>
+      <details>
+        <summary>Show these figures as a table</summary>
+        <table>
+          <thead><tr><th scope="col">Session</th><th scope="col">Best stock</th><th scope="col" class="n">Grade</th><th scope="col">Strike</th></tr></thead>
+          <tbody>
+          {% for hole in holes | reverse %}
+            <tr><td>{{ hole.session | day }}</td><td><a href="{{ hole.page }}">{{ hole.ticker }}</a></td><td class="n">{{ hole.grade | tenths }}</td><td>{{ "yes" if hole.struck else "no" }}</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </details>
+    </figure>
+    {% endif %}
+  </div>
+</section>
+
+<section class="wide ledger-teaser" aria-labelledby="ledger-title">
+  <h2 id="ledger-title">Every strike stays on the record</h2>
+  {% if strikes %}
+  <p>{{ counted(struck_ever, "strike") }} so far. Each is measured against {{ config.ledger.benchmark }} after {{ config.ledger.grade_after_days | listed }} days, and the losers stay where everyone can see them.</p>
+  <ul class="recent">
+  {% for e in strikes %}
+    <li><a href="{{ 'specimens/' ~ e.page ~ '/' if e.page else 'ledger/' }}">{{ e.strike.name }}</a> <span>struck on {{ e.strike.session | day }} at {{ e.strike.grade | tenths }}{{ ", in shadow mode" if e.strike.mode == "shadow" }}</span></li>
+  {% endfor %}
+  </ul>
+  {% else %}
+  <p>There has not been one yet. When there is, it goes into a ledger that can only be added to. Each strike is then measured against {{ config.ledger.benchmark }} after {{ config.ledger.grade_after_days | listed }} days, and the losers stay where everyone can see them.</p>
+  {% endif %}
+  <p><a class="button" href="ledger/">Open the ledger</a></p>
+</section>
+{% endblock %}

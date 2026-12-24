@@ -1,0 +1,83 @@
+{% extends "base.html.j2" %}
+{% block title %}Method: how ASSAY grades a stock, and what it cannot know | ASSAY{% endblock %}
+{% block description %}Every threshold ASSAY uses, how the five layers are scored, the {{ ACID | length }} acid tests, the backtest and the limits of the data.{% endblock %}
+{% block main %}
+<article class="wide method">
+  <h1>Method</h1>
+  <p class="lead">Every number on this page is read from <a href="{{ edition.repository }}/blob/main/config/assay.toml">the one file</a> that sets them. They were fixed before the first backtest was run.</p>
+
+  <section>
+    <h2>Who gets drilled</h2>
+    <p>Every company with common stock on the New York Stock Exchange or Nasdaq is surveyed. One is drilled if it:</p>
+    <ul>
+      <li>trades at ${{ "%g" | format(config.survey.min_price_usd) }} a share or more</li>
+      <li>has a median of at least ${{ "%g" | format(config.survey.min_median_dollar_volume / 1e6) }} million traded a day over a month</li>
+      <li>is worth at least ${{ "%g" | format(config.survey.min_market_cap_usd / 1e6) }} million, and has traded for {{ config.survey.min_price_history_sessions }} sessions</li>
+      <li>files quarterly accounts with the SEC</li>
+      <li>is not a bank, insurer or property company, whose accounts do not carry the figures these layers read</li>
+    </ul>
+    <p>That covers most of the S&amp;P 1500 and a good deal beyond it. The index's own member list is not free to use, so this rule stands in for it.</p>
+  </section>
+
+  <section>
+    <h2>The five layers</h2>
+    <p>Each layer is scored from 0 to 100 on its own. A reading earns nothing at one end of its range and full points at the other, with a straight line between. Every reading is rounded against the stock first, and a missing one earns nothing.</p>
+    {% for name in BEDROCK_FIRST %}
+    {% set layer = config.layers[name] %}
+    <section class="layer">
+      <h3>{{ LAYERS[name][0] }} <span class="score">{{ "%g" | format(config.composite.weights[name]) }} <small>of the 100 in a grade</small></span></h3>
+      <p>{{ LAYERS[name][1] }} It is strong from {{ "%g" | format(layer.strong) }}.</p>
+      <table>
+        <thead><tr><th scope="col">Evidence</th><th scope="col">Nothing at</th><th scope="col">Full points at</th><th scope="col" class="n">Points</th></tr></thead>
+        <tbody>
+        {% for key, e in layer.evidence.items() %}
+          <tr><td>{{ EVIDENCE[key][0] }}</td><td>{{ reading(key, e.ramp[0]) }}</td><td>{{ reading(key, e.ramp[1]) }}</td><td class="n">{{ "%g" | format(e.points) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+    {% endfor %}
+  </section>
+
+  <section>
+    <h2>The acid test</h2>
+    <p>A stock with a grade of {{ "%g" | format(config.finalists.min_grade) }} and two strong layers goes to the acid test. If the answer to any of these is yes, it is turned down, whatever its grade. If a question cannot be answered, it is turned down as well.</p>
+    <ul class="questions">
+    {% for title, question in ACID.values() %}
+      <li><strong>{{ title }}.</strong> {{ question }}</li>
+    {% endfor %}
+    </ul>
+  </section>
+
+  <section>
+    <h2>A strike</h2>
+    <p>It needs a grade of {{ "%g" | format(config.strike.min_grade) }}, {{ spelled(config.strike.min_strong_layers) | lower }} strong layers with at least {{ config.strike.min_evidence_coverage | percent }} of their evidence present, no vetoes, and accounts no more than {{ config.strike.max_fundamentals_age_days }} days old. Nothing in the code can lower these because it has been quiet, and a test makes sure of it.</p>
+    <p>Emails are held to {{ config.alerts.max_per_day }} a day, {{ config.alerts.max_per_30_days }} in any 30 days, and one per company in {{ config.alerts.ticker_cooldown_days }} days. A run that fails opens an issue on GitHub instead of sending mail.</p>
+  </section>
+
+  <section>
+    <h2>The shadow trial</h2>
+    <p>ASSAY has to earn the right to send email. For its first {{ config.shadow.days }} days it only logs what it would have sent. It then goes live by itself if at least {{ config.shadow.min_healthy_share | percent }} of its scheduled runs were healthy and none were missed two sessions in a row. If not, it stays in shadow mode and opens an issue that says why.</p>
+  </section>
+
+  <section id="backtest">
+    <h2>Does it work?</h2>
+    {% if trials %}
+    {% include "trials.html.j2" %}
+    {% else %}
+    <p>Not known yet. The backtest has not been run, and nothing is claimed for the method until it has.</p>
+    {% endif %}
+  </section>
+
+  <section>
+    <h2>What it cannot know</h2>
+    <ul>
+      <li>It reads numbers and form codes, not stories. It will not see a lost customer, a lawsuit or a bad product until they reach the accounts.</li>
+      <li>Companies label the same figure in different ways. When ASSAY cannot find one, it scores nothing, so some good companies are passed over.</li>
+      <li>Results can be months old by the time they matter. The dates of the accounts are on every core's page.</li>
+      <li>Prices come from one exchange feed that is free for private use. They set the readings, but they are never shown here.</li>
+      <li>A high grade describes the past. It is a reason to start reading, not a forecast.</li>
+    </ul>
+  </section>
+</article>
+{% endblock %}

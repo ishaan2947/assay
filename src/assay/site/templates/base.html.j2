@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; style-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+<title>{% block title %}{% endblock %}{% if edition.demo %} (demonstration){% endif %}</title>
+<meta name="description" content="{% block description %}ASSAY drills through the US stock market every trading day, rejects almost everything, and speaks up only when something is exceptional.{% endblock %}">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#3d5a4c">
+{% if edition.demo %}
+<meta name="robots" content="noindex">
+{% endif %}
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ASSAY">
+<meta property="og:title" content="{{ self.title() | trim }}">
+<meta property="og:description" content="{{ self.description() | trim }}">
+<meta property="og:url" content="{{ address }}">
+<meta property="og:image" content="{{ edition.url }}{% block card %}social.png{% endblock %}">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="{{ address }}">
+<link rel="icon" href="{{ root }}icon.svg" type="image/svg+xml">
+<link rel="preload" href="{{ root }}fonts/national-park.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="{{ root }}fonts/assay-engraved-wide.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ root }}site.css?v={{ version }}">
+<script src="{{ root }}site.js?v={{ version }}" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+{% if edition.demo %}
+<p class="demo-band"><strong>Demonstration.</strong> This market and every company in it are invented. <a href="{{ root }}../">See the real survey</a></p>
+{% endif %}
+<header class="nameplate">
+  <div class="wide">
+    <a class="wordmark" href="{{ root or './' }}">ASSAY</a>
+    <nav aria-label="Main">
+      <ul>
+      {% for name, folder in (("Today", ""), ("Core library", "library"), ("Ledger", "ledger"), ("Method", "method")) %}
+        <li><a href="{{ root }}{{ folder ~ '/' if folder else ('./' if not root else '') }}"{% if section == folder or (folder == 'library' and section == 'specimens') %} aria-current="page"{% endif %}>{{ name }}</a></li>
+      {% endfor %}
+        <li><a href="{{ edition.repository }}">GitHub</a></li>
+      </ul>
+    </nav>
+  </div>
+</header>
+<main id="main">
+{% block main %}{% endblock %}
+</main>
+<footer class="bedrock">
+  <div class="wide">
+    <p>ASSAY finds leads for research. It is not financial advice, it never trades, and it never tells anyone to buy.</p>
+    <p>Accounts, insider dealings and filings come from <a href="https://www.sec.gov/search-filings">SEC EDGAR</a>. <a href="{{ root }}method/">How it works, and what it cannot know</a>. <a href="{{ edition.repository }}">Read the source</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

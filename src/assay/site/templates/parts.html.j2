@@ -1,0 +1,41 @@
+{% macro why(s) %}
+{% if s.struck %}
+<span class="struck-word">Strike.</span> It passed every test.
+{% else %}
+{{ s.reasons[0] }}{% if s.reasons | length > 1 %}, and {{ counted(s.reasons | length - 1, "more reason") }}{% endif %}.
+{% endif %}
+{% endmacro %}
+
+{% macro layer_scores(s) %}
+{% for name in BEDROCK_FIRST %}{{ LAYERS[name][0] }} {{ "%.0f" | format(s[name].score) }}{{ ", " if not loop.last }}{% endfor %}
+{% endmacro %}
+
+{% macro tray(cores, root, bar) %}
+<picture class="ruler">
+  <source media="(min-width: 760px)" srcset="{{ root }}ruler.svg" width="720" height="64">
+  <img src="{{ root }}ruler-narrow.svg" width="720" height="98" alt="Scale in centimetres from 0 to 100, with the strike bar at {{ '%g' | format(bar) }}">
+</picture>
+<ol class="cores">
+{% for core in cores %}
+{% set s = core.specimen %}
+  <li class="core" data-find="{{ (s.ticker ~ ' ' ~ s.name) | lower }}" data-verdict="{{ 'struck' if s.struck else 'rejected' }}">
+    <a href="{{ root }}specimens/{{ s.id }}/">
+      <span class="who"><strong>{{ s.ticker }}</strong> {{ s.name }}</span>
+      <span class="grade">{{ s.grade | tenths }}</span>
+      <img src="{{ root }}specimens/{{ s.id }}/core.svg" width="720" height="92" alt="{{ layer_scores(s) | trim }}"{{ ' loading="lazy"' | safe if loop.index > 6 }}>
+      <span class="why{{ ' struck' if s.struck }}">{{ why(s) | trim }}</span>
+      <span class="when">{{ s.session | day }}{% if core.still %}. {{ core.still }}{% endif %}</span>
+    </a>
+  </li>
+{% endfor %}
+</ol>
+{% endmacro %}
+
+{% macro mark(verdict) %}
+<svg class="mark {{ verdict }}" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+{% if verdict == "pass" %}<path d="M5 13l5 5L19 7"/>
+{% elif verdict == "veto" %}<path d="M6 6l12 12M18 6L6 18"/>
+{% else %}<path d="M8.5 9a3.5 3.5 0 1 1 5 3.2c-1 .5-1.5 1.1-1.5 2.3M12 18.4v.1"/>
+{% endif %}
+</svg>
+{% endmacro %}

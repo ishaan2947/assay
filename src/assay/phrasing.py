@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date
 
 
@@ -20,6 +21,12 @@ def percent(share: float) -> str:
     """A percentage, with a decimal only when it says something."""
     points = round(share * 100, 1)
     return f"{points:.0f}%" if points == int(points) else f"{points:.1f}%"
+
+
+def listed(items: Iterable[object]) -> str:
+    """``a, b and c``."""
+    *most, last = map(str, items)
+    return f"{', '.join(most)} and {last}" if most else last
 
 
 def day_text(day: date, *, year: bool = True) -> str:

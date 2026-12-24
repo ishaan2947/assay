@@ -1,0 +1,89 @@
+{% extends "base.html.j2" %}
+{% import "parts.html.j2" as parts with context %}
+{% block title %}{{ s.name }} ({{ s.ticker }}), {{ "a strike" if s.struck else "turned down" }} on {{ s.session | day }} | ASSAY{% endblock %}
+{% block description %}{{ picture }}{% endblock %}
+{% block main %}
+<article class="wide specimen">
+  <header>
+    <p class="back"><a href="{{ root }}library/">Core library</a></p>
+    <h1>{{ s.name }}</h1>
+    <p class="lead">{{ s.ticker }}, {{ s.sector | lower }}. Assayed after the close on {{ s.session | long_day }}.</p>
+  </header>
+  <div class="plate"><img src="plate.svg" width="640" height="720" alt="{{ picture }}"></div>
+  <div class="evidence">
+    {% if s.struck %}
+    <section class="verdict struck">
+      <h2>A strike, at {{ s.grade | tenths }}</h2>
+      <p>It passed every test on the same day. That makes it worth researching, and nothing more than that.</p>
+    </section>
+    {% else %}
+    <section class="verdict">
+      <h2>Turned down, at {{ s.grade | tenths }}</h2>
+      <ul>{% for reason in s.reasons %}<li>{{ reason }}</li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    <section aria-labelledby="layers-title">
+      <h2 id="layers-title">What the drill found</h2>
+      {% for layer in s.layers %}
+      <section class="layer">
+        <h3>{{ LAYERS[layer.layer][0] }} <span class="score">{{ "%.0f" | format(layer.score) }} <small>of 100{{ ", strong" if layer.strong }}</small></span></h3>
+        <p>{{ LAYERS[layer.layer][1] }} It adds {{ (layer.score * layer.weight / 100) | tenths }} of a possible {{ "%g" | format(layer.weight) }} to the grade{% if layer.veins %}, with {{ counted(layer.veins, "vein") }} of gold{% endif %}.</p>
+        <table>
+          <thead><tr><th scope="col">Evidence</th><th scope="col">Reading</th><th scope="col" class="n">Points</th></tr></thead>
+          <tbody>
+          {% for e in layer.evidence %}
+          {% set ramp = config.layers[layer.layer].evidence[e.name].ramp %}
+            <tr{{ ' class="missing"' | safe if e.value is none }}>
+              <td>{{ EVIDENCE[e.name][0] }}
+                <svg class="gauge" viewBox="0 0 100 4" preserveAspectRatio="none" aria-hidden="true"><rect class="track" width="100" height="4"/><rect class="fill" width="{{ (100 * e.earned / e.possible) | round(1) }}" height="4"/></svg>
+                <small>none at {{ reading(e.name, ramp[0]) }}, all at {{ reading(e.name, ramp[1]) }}</small></td>
+              <td>{{ reading(e.name, e.value) }}</td>
+              <td class="n">{{ "%.1f" | format(e.earned) }} <small>of {{ "%g" | format(e.possible) }}</small></td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </section>
+      {% endfor %}
+    </section>
+
+    <section aria-labelledby="acid-title">
+      <h2 id="acid-title">The acid test</h2>
+      <p>{{ ACID | length }} attempts to destroy the case for this stock. One veto is enough, and a question that cannot be answered counts against it too.</p>
+      <ul class="acid">
+      {% for r in s.acid | sort(attribute="verdict", reverse=true) %}
+        <li class="{{ r.verdict }}">
+          {{ parts.mark(r.verdict) }}
+          <h3>{{ ACID[r.test][0] }} <span class="visually-hidden">{{ {"pass": "passed", "veto": "vetoed", "unknown": "not answered"}[r.verdict] }}</span></h3>
+          <p>{{ ACID[r.test][1] }}</p>
+          <p class="answer">{{ r.finding }}.{% if r.url %} <a href="{{ r.url }}">See the filing</a>{% endif %}</p>
+        </li>
+      {% endfor %}
+      </ul>
+    </section>
+
+    <section aria-labelledby="sources-title">
+      <h2 id="sources-title">Where it came from</h2>
+      <ul class="sources">
+      {% for source in s.sources %}
+        <li><a href="{{ source.url }}">{{ source.label }}</a>, filed {{ source.filed | day }}</li>
+      {% endfor %}
+        <li><a href="https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&amp;CIK={{ s.cik }}&amp;type=&amp;dateb=&amp;owner=include&amp;count=40">Everything {{ s.name }} has filed</a></li>
+      </ul>
+      <p>The latest accounts run to {{ s.accounts_to | day }}. Each reading was rounded against the stock before it was scored, and the score depends on nothing else, so you can check every point on this page yourself. The share price is licensed for private use only, so it is not shown. <a href="specimen.json">This record as data</a>.</p>
+    </section>
+
+    {% if others %}
+    <section aria-labelledby="others-title">
+      <h2 id="others-title">Other cores from this company</h2>
+      <ul class="sources">
+      {% for o in others %}
+        <li><a href="../{{ o.id }}/">{{ o.session | day }}</a>, {{ o.grade | tenths }}, {{ "a strike" if o.struck else "turned down" }}</li>
+      {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
+</article>
+{% endblock %}

@@ -1,0 +1,27 @@
+{% extends "base.html.j2" %}
+{% import "parts.html.j2" as parts with context %}
+{% block title %}Core library: every finalist, and why it was turned down | ASSAY{% endblock %}
+{% block description %}Every stock that reached ASSAY's acid test, drawn as a drill core, with the reason it was struck or turned down.{% endblock %}
+{% block main %}
+<section class="tray whole">
+  <div class="wide">
+    <h1>Core library</h1>
+    {% if cores %}
+    <p class="lead">Every stock that made it to the acid test, newest first: {{ counted(cores | length, "core") }}, {{ counted(struck, "strike") if struck else "no strikes so far" }}. The length of a core is its grade.</p>
+    <form class="finder" role="search" hidden>
+      <label>Find a company <input type="search" name="find" autocomplete="off" spellcheck="false"></label>
+      <fieldset>
+        <legend>Show</legend>
+        <label><input type="radio" name="verdict" value="" checked> Everything</label>
+        <label><input type="radio" name="verdict" value="struck"> Strikes</label>
+        <label><input type="radio" name="verdict" value="rejected"> Turned down</label>
+      </fieldset>
+      <output aria-live="polite"></output>
+    </form>
+    {{ parts.tray(cores, root, config.strike.min_grade) }}
+    {% else %}
+    <p class="lead">The shelves are empty. Cores arrive with the first survey.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
