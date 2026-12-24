@@ -1,0 +1,50 @@
+name: Publish
+
+# Builds the website from the record and puts it on GitHub Pages. The nightly survey calls this, and
+# so does any change to how the site looks.
+on:
+  workflow_call:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - src/assay/site/**
+      - src/assay/core_sample/**
+      - src/assay/assets/**
+      - src/assay/research/**
+      - config/**
+      - .github/workflows/publish.yml
+
+permissions: {}
+
+env:
+  UV_PYTHON: "3.13"
+  UV_NO_DEV: "1"
+  UV_LOCKED: "1"
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync
+      - run: tools/state-branch.sh open
+      - run: uv run assay site --out _site
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+          retention-days: 1
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

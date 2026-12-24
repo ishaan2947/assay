@@ -1,0 +1,172 @@
+name: Survey
+
+# Drills the market after every close. The first slot of the night does the work. The later ones act
+# only if it was delayed, missed or failed. Which session to work comes from the New York calendar,
+# not from the moment the job starts, so holidays, late starts and repeats all do no harm.
+on:
+  schedule:
+    - cron: "52 22 * * 1-5"
+      timezone: America/New_York # Follows daylight saving by itself.
+    - cron: "37 0 * * 2-6"
+      timezone: America/New_York
+    - cron: "37 6 * * 2-6"
+      timezone: America/New_York
+    - cron: "37 12 * * 2-6"
+      timezone: America/New_York
+  workflow_dispatch:
+    inputs:
+      session:
+        description: A past session, as YYYY-MM-DD. Leave empty for the latest.
+        type: string
+        default: ""
+      again:
+        description: Work it again even if it is already done
+        type: boolean
+        default: false
+      simulate_failure:
+        description: Fail on purpose, to prove that failures get reported
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One at a time, and never cut short: a run may be halfway through saving the record.
+concurrency:
+  group: survey
+  cancel-in-progress: false
+
+env:
+  UV_PYTHON: "3.13"
+  UV_NO_DEV: "1"
+  UV_LOCKED: "1"
+
+jobs:
+  survey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    permissions:
+      contents: write # To save the record on its own branch.
+      actions: write # To keep the schedule switched on.
+    outputs:
+      outcome: ${{ steps.work.outcome }}
+      day: ${{ steps.work.outputs.day }}
+      problems: ${{ steps.work.outputs.problems }}
+      alerts: ${{ steps.work.outputs.alerts }}
+      trial_problems: ${{ steps.work.outputs.trial_problems }}
+      went_live: ${{ steps.work.outputs.went_live }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # GitHub switches off schedules in public repositories after 60 days without activity.
+      # Switching this one on again, even though it is on, starts that count from zero.
+      - name: Keep the schedule on
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/survey.yml/enable"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync
+      - run: tools/state-branch.sh open
+
+      # Years of SEC filings, so that each night only fetches what is new.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache
+          key: filings-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: filings-
+
+      # A failure here is not the end: it is saved in the record, shown on the site and reported as an
+      # issue by the last job.
+      - name: Survey the market
+        id: work
+        continue-on-error: true
+        env:
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          SCHEDULED: ${{ github.event_name == 'schedule' }}
+          SESSION: ${{ inputs.session }}
+          AGAIN: ${{ inputs.again }}
+          SIMULATE_FAILURE: ${{ inputs.simulate_failure }}
+        run: |
+          options=()
+          [ "$SCHEDULED" = true ] && options+=(--scheduled)
+          [ -n "$SESSION" ] && options+=(--session "$SESSION")
+          [ "$AGAIN" = true ] && options+=(--again)
+          [ "$SIMULATE_FAILURE" = true ] && options+=(--simulate-failure)
+          uv run assay run "${options[@]}"
+
+      - name: Save the record
+        env:
+          DAY: ${{ steps.work.outputs.day }}
+        run: tools/state-branch.sh save "Survey for ${DAY:-an unknown day}"
+
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.work.outputs.worked == 'true' && !inputs.simulate_failure
+        with:
+          path: .cache
+          key: filings-${{ github.run_id }}-${{ github.run_attempt }}
+
+  # Before any email, so that its links already lead somewhere.
+  publish:
+    needs: survey
+    if: ${{ !inputs.simulate_failure }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/publish.yml
+
+  alert:
+    needs: [survey, publish]
+    if: ${{ !cancelled() && needs.survey.result == 'success' && needs.survey.outputs.alerts > 0 }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # To save the receipt.
+    outputs:
+      outcome: ${{ steps.send.outcome }}
+      problems: ${{ steps.send.outputs.problems }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync
+      - run: tools/state-branch.sh open
+      - name: Send what is waiting
+        id: send
+        continue-on-error: true
+        env:
+          ALPACA_KEY_ID: ${{ secrets.ALPACA_KEY_ID }}
+          ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          ALERT_FROM: ${{ secrets.ALERT_FROM }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+        # The intent to send is pushed before each email leaves, so a crash cannot cause a second one.
+        run: uv run assay send --checkpoint "tools/state-branch.sh save 'About to send an alert'"
+      - name: Save the receipt
+        if: always()
+        run: tools/state-branch.sh save "Alert receipt"
+
+  # Trouble becomes an issue, never an email. Needs nothing installed, in case that is what failed.
+  report:
+    needs: [survey, publish, alert]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NEEDS: ${{ toJSON(needs) }}
+          SIMULATED: ${{ inputs.simulate_failure }}
+        run: python3 -I src/assay/ops/issues.py

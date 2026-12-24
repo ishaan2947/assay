@@ -46,6 +46,8 @@ dev = [
   "respx>=0.22",
   "ruff>=0.11",
   "brotli>=1.1",
+  "pyyaml>=6.0",
+  "types-pyyaml>=6.0",
   "tzdata>=2025.1",
 ]
 browser = ["playwright>=1.50"]
@@ -73,6 +75,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "S106", "ARG"]
 "src/assay/cli.py" = ["T20"]
+"src/assay/ops/issues.py" = ["T20"]
 "tools/**" = ["T20"]
 
 [tool.mypy]
@@ -86,11 +89,11 @@ ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers --strict-config"
+addopts = "-ra --strict-markers --strict-config -m 'not browser'"
 xfail_strict = true
 filterwarnings = ["error::DeprecationWarning:assay"]
 markers = [
-  "network: talks to a real provider (skipped by default)",
+  "browser: opens the website in a real browser (needs the browser group)",
 ]
 
 [tool.coverage.run]

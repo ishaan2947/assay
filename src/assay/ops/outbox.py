@@ -106,12 +106,15 @@ class Outbox:
         self.letters.append(letter)
         return letter
 
+    @property
+    def waiting(self) -> list[Letter]:
+        """Letters that have not been settled one way or the other."""
+        return [x for x in self.letters if x.status in ("reserved", "attempted")]
+
     def deliverable(self, now: datetime, *, provider_deduplicates: bool) -> list[Letter]:
         """Letters it is safe to send now. Anything doubtful is abandoned instead."""
         ready = []
-        for letter in self.letters:
-            if letter.status not in ("reserved", "attempted"):
-                continue
+        for letter in self.waiting:
             too_old = now - letter.reserved_at > RETRY_WINDOW
             uncertain = letter.status == "attempted" and not provider_deduplicates
             if too_old or uncertain:

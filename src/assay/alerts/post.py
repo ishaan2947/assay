@@ -30,8 +30,13 @@ def send_waiting(
     to: str,
     site: str,
     clock: Callable[[], datetime],
+    checkpoint: Callable[[], None] = lambda: None,
 ) -> int:
-    """Send every alert it is safe to send, saving a receipt after each. Returns how many went."""
+    """Send every alert it is safe to send, saving a receipt after each. Returns how many went.
+
+    ``checkpoint`` is called once the intent to send has been written down and before the email
+    leaves, so that a crash in between can never lead to a second copy.
+    """
     letters = state.outbox.deliverable(clock(), provider_deduplicates=provider.deduplicates)
     state.save()  # Letters that were abandoned as unsafe are recorded even if nothing is sent.
     sent = 0
@@ -45,6 +50,7 @@ def send_waiting(
         )
         state.outbox.settle(letter, "attempted", clock())
         state.save()
+        checkpoint()
         receipt = provider.send(email, to)
         state.outbox.settle(letter, "sent", clock(), receipt)
         state.save()
