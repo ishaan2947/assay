@@ -37,24 +37,34 @@ class PriceHistory:
 
     ``factor`` turns a share count from any past day into today's units, so a market value is right
     even when the company has split its stock since it last reported how many shares it has.
+
+    ``intact`` is the same closes with dividends and spun-off businesses added back. Falls are
+    measured on it, because a company that hands its owners half of itself has not lost them half
+    their money.
     """
 
     days: Days
     close: Values
     factor: Values
+    intact: Values
 
     @classmethod
     def build(
-        cls, dates: Sequence[date], close: Iterable[float], factor: Iterable[float] | None = None
+        cls,
+        dates: Sequence[date],
+        close: Iterable[float],
+        factor: Iterable[float] | None = None,
+        intact: Iterable[float] | None = None,
     ) -> PriceHistory:
         days = np.array([d.toordinal() for d in dates], dtype=np.int32)
         closes = np.fromiter(close, dtype=np.float64)
         factors = np.ones_like(closes) if factor is None else np.fromiter(factor, dtype=np.float64)
-        if not (len(days) == len(closes) == len(factors)):
+        whole = closes if intact is None else np.fromiter(intact, dtype=np.float64)
+        if not (len(days) == len(closes) == len(factors) == len(whole)):
             raise ValueError("dates, closes and factors must line up")
         if len(days) > 1 and not np.all(np.diff(days) > 0):
             raise ValueError("dates must increase")
-        return cls(days, closes, factors)
+        return cls(days, closes, factors, whole)
 
     def __len__(self) -> int:
         return len(self.days)
@@ -65,12 +75,14 @@ class PriceHistory:
 
     def until(self, day: date) -> PriceHistory:
         """The history as it stood on ``day``."""
-        end = int(np.searchsorted(self.days, day.toordinal(), side="right"))
-        return PriceHistory(self.days[:end], self.close[:end], self.factor[:end])
+        return self._part(slice(int(np.searchsorted(self.days, day.toordinal(), side="right"))))
 
     def since(self, day: date) -> PriceHistory:
         start = int(np.searchsorted(self.days, day.toordinal(), side="left"))
-        return PriceHistory(self.days[start:], self.close[start:], self.factor[start:])
+        return self._part(slice(start, None))
+
+    def _part(self, part: slice) -> PriceHistory:
+        return PriceHistory(self.days[part], self.close[part], self.factor[part], self.intact[part])
 
     def _index(self, day: date, max_age_days: int) -> int | None:
         i = int(np.searchsorted(self.days, day.toordinal(), side="right")) - 1

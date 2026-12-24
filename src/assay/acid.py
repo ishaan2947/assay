@@ -379,7 +379,7 @@ def fresh_shock(s: Sample, rules: Acid) -> Reaction:
     seen = s.history.until(s.day).since(s.day - timedelta(days=365))
     if len(seen) < 2:
         return Reaction("fresh_shock", "unknown", "Not enough price history", "dislocation")
-    recent = seen.close[-(rules.shock_window_sessions + 1) :]
+    recent = seen.intact[-(rules.shock_window_sessions + 1) :]
     worst = float(np.min(recent[1:] / recent[:-1])) - 1 if len(recent) > 1 else 0.0
     if worst <= -rules.shock_fall:
         return Reaction(
@@ -388,14 +388,13 @@ def fresh_shock(s: Sample, rules: Acid) -> Reaction:
             f"Fell {whole_percent(-worst)} in one day, too recently for filings to explain",
             "dislocation",
         )
-    peak = float(seen.close.max())
-    depth = 1 - float(seen.close[-1]) / peak
+    depth = 1 - float(seen.intact[-1]) / float(seen.intact.max())
     if depth < rules.shock_fall:
         return Reaction("fresh_shock", "pass", "No large fall to explain", "dislocation")
     at_report = seen.until(s.fundamentals.reported_on)
     if not len(at_report):
         return Reaction("fresh_shock", "unknown", "No price when it last reported", "dislocation")
-    before = 1 - float(at_report.close[-1]) / float(at_report.close.max())
+    before = 1 - float(at_report.intact[-1]) / float(at_report.intact.max())
     share = min(1.0, max(0.0, before / depth))
     text = f"{whole_percent(1 - share)} of its fall came after the last report"
     if share < rules.min_fall_before_report:

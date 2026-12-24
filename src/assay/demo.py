@@ -486,6 +486,8 @@ class DemoMarket:
             return httpx.Response(200, json=self._submissions(company))
         if "daily-index" in path:
             return httpx.Response(200, text=self._index(name.split(".")[1]))
+        if name == "fails-deliver-data":
+            return httpx.Response(200, text=self._fails_page())
         if name.startswith("cnsfails"):
             return self._fails(name)
         if "/edgar/data/" in path:
@@ -520,14 +522,31 @@ class DemoMarket:
         ]
         return "\n".join(rows)
 
+    @staticmethod
+    def _fails_cover(stamp: str) -> tuple[date, date, date]:
+        """The first and last day in a half-monthly price file, and the day it comes out."""
+        first = date(int(stamp[:4]), int(stamp[4:6]), 1)
+        following = date(first.year + first.month // 12, first.month % 12 + 1, 1)
+        if stamp[6] == "a":
+            return first, first + timedelta(days=14), following
+        last = following - timedelta(days=1)
+        return first + timedelta(days=15), last, following + timedelta(days=14)
+
+    def _fails_page(self) -> str:
+        """The page that lists the price files. Like the real one, it keeps some of them apart."""
+        links = []
+        for month in range(FIRST_YEAR * 12, self.today.year * 12 + self.today.month):
+            folder = "data/other/fails-deliver-data" if month % 5 else "data/fails-deliver-data"
+            links += [
+                f'<a href="/files/{folder}/cnsfails{stamp}.zip">{stamp}</a>'
+                for stamp in (f"{month // 12}{month % 12 + 1:02d}{half}" for half in "ab")
+                if self._fails_cover(stamp)[2] <= self.today
+            ]
+        return "\n".join(links)
+
     def _fails(self, name: str) -> httpx.Response:
-        """The SEC's twice-monthly price files, which come out weeks after the days they cover."""
-        year, month, half = int(name[8:12]), int(name[12:14]), name[14]
-        first = date(year, month, 1)
-        following = date(year + month // 12, month % 12 + 1, 1)
-        start, end = (first, first + timedelta(days=14)) if half == "a" else (
-            first + timedelta(days=15), following - timedelta(days=1))  # fmt: skip
-        if self.today < (following if half == "a" else following + timedelta(days=14)):
+        start, end, published = self._fails_cover(name[8:15])
+        if self.today < published:
             return httpx.Response(404)
         lines = ["SETTLEMENT DATE|CUSIP|SYMBOL|QUANTITY (FAILS)|DESCRIPTION|PRICE"]
         for settled in _sessions(start, end):

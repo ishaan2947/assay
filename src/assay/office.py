@@ -207,31 +207,27 @@ class Office:
 
     def _publish_closes(self, today: date) -> None:
         """Fill in strike prices from the SEC's own files, which anybody is free to republish."""
-        ledger = self.state.ledger
+        ledger, client = self.state.ledger, self.edgar.client
         known = {(c.strike_id, c.on) for c in ledger.closes()}
-        books: dict[str, SecPrices | None] = {}
-        for strike in ledger.strikes():
-            for day in (strike.session, next_session(strike.session)):
-                if (strike.id, day) in known or (today - day).days not in _CLOSES_DUE:
-                    continue
-                settled = next_session(day)
-                name = sec.file_name(settled)
-                if name not in books:
-                    books[name] = self._read_closes(settled)
-                book = books[name]
-                price = book.closes([strike.ticker], day).get(strike.ticker) if book else None
-                if price:
-                    source = f"{sec.FILES_URL}/{name}.zip"
-                    ledger.record_close(PublicClose(strike.id, strike.ticker, day, price, source))
-
-    def _read_closes(self, settled: date) -> SecPrices | None:
+        wanted = [
+            (strike, day, sec.file_name(next_session(day)))
+            for strike in ledger.strikes()
+            for day in (strike.session, next_session(strike.session))
+            if (strike.id, day) not in known and (today - day).days in _CLOSES_DUE
+        ]
+        if not wanted:
+            return
+        books: dict[str, SecPrices] = {}
         try:
-            archive = sec.download(self.edgar.client, settled)
+            links = sec.published(client)
+            for name in {name for _, _, name in wanted if name in links}:
+                books[name] = SecPrices()
+                books[name].add(client.get_bytes(links[name]))
         except ProviderError as error:
             log.warning("%s", error)  # Only delays a public price, so never worth failing over.
-            return None
-        if archive is None:
-            return None
-        book = SecPrices()
-        book.add(archive)
-        return book
+            return
+        for strike, day, name in wanted:
+            price = books[name].closes([strike.ticker], day) if name in books else {}
+            if price:
+                close = price[strike.ticker]
+                ledger.record_close(PublicClose(strike.id, strike.ticker, day, close, links[name]))

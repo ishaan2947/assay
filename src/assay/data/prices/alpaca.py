@@ -107,6 +107,7 @@ class AlpacaPrices:
         daily_from = session - timedelta(days=400)
         weekly_from = session - timedelta(days=round(365.25 * 5) + 14)
         daily = self._bars(wanted, daily_from, session, batch=36)
+        intact = self._bars(wanted, daily_from, session, adjustment="all", batch=36)
         weekly = self._bars(wanted, weekly_from, session, timeframe="1Week", batch=38)
         raw = self._bars(
             wanted, weekly_from, session, timeframe="1Week", adjustment="raw", batch=38
@@ -127,13 +128,15 @@ class AlpacaPrices:
                 if day + timedelta(days=4) < first_daily
             ]
             weeks = sorted(factors)
-            merged = list(older)
+            whole = {day: close for day, close, _ in intact.get(ticker, [])}
+            merged = [(*week, week[1]) for week in older]
             for day, close, _ in rows:
+                if day not in whole:
+                    continue  # Without the second figure, a spin-off could pass for a crash.
                 i = bisect_right(weeks, day) - 1
-                merged.append((day, close, factors[weeks[i]] if i >= 0 else 1.0))
-            out[ticker] = PriceHistory.build(
-                [m[0] for m in merged], [m[1] for m in merged], [m[2] for m in merged]
-            )
+                merged.append((day, close, factors[weeks[i]] if i >= 0 else 1.0, whole[day]))
+            days, closes, shares, wholes = zip(*merged, strict=True)
+            out[ticker] = PriceHistory.build(days, closes, shares, wholes)
         return out
 
     def performance(

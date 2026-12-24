@@ -228,7 +228,7 @@ def fall(history: PriceHistory, day: date, min_sessions: int) -> Fall | None:
     year = history.until(day).since(day - timedelta(days=365))
     if len(year) < min_sessions or year.last_day is None or (day - year.last_day).days > 7:
         return None
-    closes = year.close
+    closes = year.intact
     high = float(closes.max())
     since_low = len(closes) - 1 - int(np.flatnonzero(closes == closes.min())[-1])
     return Fall(depth=1 - float(closes[-1]) / high, sessions_since_low=since_low)

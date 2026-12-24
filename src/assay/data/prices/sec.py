@@ -10,22 +10,25 @@ from __future__ import annotations
 
 import io
 import math
+import re
 import zipfile
 from collections import defaultdict
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
+from urllib.parse import urljoin
 
-from assay.data.http import NotFoundError, PoliteClient
+import polars as pl
+
+from assay.data.http import PoliteClient
 from assay.data.prices.base import Performance, PriceHistory, RecentTrading
 from assay.market_calendar import previous_session
 
-FILES_URL = "https://www.sec.gov/files/data/fails-deliver-data"
+PAGE = "https://www.sec.gov/data-research/sec-markets-data/fails-deliver-data"
+_LINK = re.compile(r'href="([^"]*/(cnsfails\d{6}[ab])(?:_\d+)?\.zip)"')
 
 #: Ratios companies actually split by.
 _SPLITS = (1.25, 1.5, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30, 40, 50)
-
-Quote = tuple[str, date, float]
 
 
 def file_name(day: date) -> str:
@@ -33,24 +36,42 @@ def file_name(day: date) -> str:
     return f"cnsfails{day:%Y%m}{'a' if day.day <= 15 else 'b'}"
 
 
-def parse(archive: bytes) -> Iterator[Quote]:
-    """Ticker, day and closing price from one zipped file."""
+def published(client: PoliteClient) -> dict[str, str]:
+    """Where each file can be found, by name.
+
+    The SEC has kept these files in five folders over the years and misspelt a few of their names,
+    so its own page is asked where they are.
+    """
+    links = _LINK.findall(client.get_text(PAGE))
+    return {name: urljoin(PAGE, href) for href, name in reversed(links)}
+
+
+def read(archive: bytes) -> pl.DataFrame:
+    """The day, CUSIP, ticker and closing price of every row that has a price."""
     with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
         text = bundle.read(bundle.namelist()[0]).decode("latin-1")
-    for line in text.splitlines()[1:]:
-        # Issuer names can contain the separator, so read from both ends.
-        parts = line.split("|")
-        if len(parts) < 6:
-            continue
-        settled, ticker, price = parts[0], parts[2], parts[-1]
-        try:
-            day = datetime.strptime(settled, "%Y%m%d").date()  # noqa: DTZ007 - a plain date
-            close = float(price)
-        except ValueError:
-            continue  # A lone "." means the SEC had no price.
-        if close > 0 and ticker:
-            # The price is the close of the session before settlement.
-            yield ticker.strip().upper(), previous_session(day), close
+    parts = pl.col("line").str.split("|")
+
+    def field_at(index: int) -> pl.Expr:
+        return parts.list.get(index, null_on_oob=True).str.strip_chars()
+
+    rows = (
+        pl.DataFrame({"line": text.splitlines()[1:]}, schema={"line": pl.String})
+        .select(
+            settled=field_at(0).str.to_date("%Y%m%d", strict=False),
+            cusip=field_at(1),
+            ticker=field_at(2).str.to_uppercase(),
+            # Issuer names can contain the separator, so the price is counted from the far end. A
+            # lone "." means the SEC had no price.
+            close=field_at(-1).cast(pl.Float64, strict=False),
+        )
+        .drop_nulls()
+        .filter(pl.col("close") > 0, pl.col("ticker") != "")
+    )
+    # The price is the close of the session before settlement.
+    before = {day: previous_session(day) for day in rows["settled"].unique()}
+    day = pl.col("settled").replace_strict(before, return_dtype=pl.Date)
+    return rows.select(day.alias("day"), "cusip", "ticker", "close")
 
 
 def split_factors(
@@ -91,12 +112,9 @@ class SecPrices:
     quotes: dict[str, dict[date, float]] = field(default_factory=lambda: defaultdict(dict))
     shares: dict[str, list[tuple[date, float]]] = field(default_factory=dict)
 
-    def add(self, archive: bytes) -> int:
-        count = 0
-        for ticker, day, close in parse(archive):
+    def add(self, archive: bytes) -> None:
+        for day, _, ticker, close in read(archive).iter_rows():
             self.quotes[ticker][day] = close
-            count += 1
-        return count
 
     def history(self, ticker: str) -> PriceHistory | None:
         quotes = self.quotes.get(ticker) or self.quotes.get(ticker.replace("-", ""))
@@ -142,11 +160,3 @@ class SecPrices:
             if session in quotes:
                 out[ticker] = quotes[session]
         return out
-
-
-def download(client: PoliteClient, day: date) -> bytes | None:
-    """The file covering ``day``, or None if the SEC has not published it yet."""
-    try:
-        return client.get_bytes(f"{FILES_URL}/{file_name(day)}.zip")
-    except NotFoundError:
-        return None

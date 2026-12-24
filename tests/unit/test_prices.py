@@ -11,23 +11,30 @@ import pytest
 from assay.data.http import PoliteClient
 from assay.data.prices import PriceHistory
 from assay.data.prices.alpaca import AlpacaPrices
-from assay.data.prices.sec import SecPrices, file_name, parse, split_factors
+from assay.data.prices.sec import SecPrices, file_name, published, read, split_factors
 from assay.market_calendar import NEW_YORK, sessions_between
+from assay.scoring.measure import fall
 
 SESSION = date(2026, 3, 10)
 
 
 class FakeAlpaca:
-    """Answers like Alpaca's bars endpoint, for made-up tickers that split 4 for 1 in January."""
+    """Answers like Alpaca's bars endpoint, for made-up tickers that split 4 for 1 in January.
+
+    One of them, SPUN, also hands its owners half the business in December.
+    """
 
     split_on = date(2026, 1, 15)
+    spun_on = date(2025, 12, 10)
 
     def __init__(self, page_size: int = 500) -> None:
         self.page_size = page_size
         self.requests: list[dict[str, str]] = []
 
-    def price(self, day: date, adjustment: str) -> float:
+    def price(self, day: date, adjustment: str, symbol: str = "DEMO") -> float:
         adjusted = 100.0 + (day.toordinal() % 7)
+        if symbol == "SPUN" and day < self.spun_on and adjustment != "all":
+            adjusted *= 2
         return adjusted * (4 if adjustment == "raw" and day < self.split_on else 1)
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -44,8 +51,8 @@ class FakeAlpaca:
             for day in days:
                 stamp = datetime(day.year, day.month, day.day, tzinfo=NEW_YORK).astimezone(UTC)
                 friday = day + timedelta(days=4) if q["timeframe"] == "1Week" else day
-                bar = {"t": stamp.isoformat().replace("+00:00", "Z")}
-                rows.append((symbol, bar | {"c": self.price(friday, q["adjustment"]), "v": 1e6}))
+                bar = {"t": stamp.isoformat().replace("+00:00", "Z"), "v": 1e6}
+                rows.append((symbol, bar | {"c": self.price(friday, q["adjustment"], symbol)}))
         offset = int(q.get("page_token", 0))
         page: dict[str, list[dict[str, Any]]] = {}
         for symbol, bar in rows[offset : offset + self.page_size]:
@@ -85,6 +92,20 @@ def test_histories_join_old_weeks_to_recent_days(alpaca: tuple[AlpacaPrices, Fak
     assert history.factor_on(date(2026, 2, 20)) == pytest.approx(1)
 
 
+def test_a_spin_off_is_not_mistaken_for_a_crash(alpaca: tuple[AlpacaPrices, FakeAlpaca]) -> None:
+    prices, fake = alpaca
+    found = prices.histories(["DEMO", "SPUN"], SESSION)
+    steady, spun = fall(found["DEMO"], SESSION, 200), fall(found["SPUN"], SESSION, 200)
+    assert steady is not None
+    assert spun is not None
+    assert spun.depth == steady.depth < 0.07
+    # A market value from before still counts the business that has since left.
+    before = fake.spun_on - timedelta(days=30)
+    assert found["SPUN"].close_on(before) == pytest.approx(
+        2 * (found["DEMO"].close_on(before) or 0)
+    )
+
+
 def test_total_return_needs_a_price_on_the_first_day(
     alpaca: tuple[AlpacaPrices, FakeAlpaca],
 ) -> None:
@@ -118,13 +139,31 @@ def test_the_sec_price_belongs_to_the_session_before_settlement() -> None:
         "20260309|000000001|DEMO|900|DEMO TEST|DATA INC|40.50",
         "20260309|000000002|NONE|900|NO PRICE GIVEN|.",
     )
-    assert list(parse(archive)) == [
-        ("DEMO", date(2026, 3, 9), 41.25),
-        ("DEMO", date(2026, 3, 6), 40.50),
+    assert read(archive).rows() == [
+        (date(2026, 3, 9), "000000001", "DEMO", 41.25),
+        (date(2026, 3, 6), "000000001", "DEMO", 40.50),
     ]
     prices = SecPrices()
     prices.add(archive)
     assert prices.closes(["DEMO", "NONE"], date(2026, 3, 9)) == {"DEMO": 41.25}
+
+
+def test_the_sec_is_asked_where_its_files_are() -> None:
+    """These spellings and folders are all in use on the real page."""
+    page = """
+      <a href="/files/data/other/fails-deliver-data/cnsfails202605a.zip">May 2026, first half</a>
+      <a href="/files/data/fails-deliver-data/cnsfails201910a_0.zip">October 2019, first half</a>
+      <a href="https://www.sec.gov/files/node/add/data_distribution/cnsfails202002b.zip">Feb</a>
+      <a href="/files/data/fails-deliver-data/cnsp_sec_fails_2004q1.zip">2004, first quarter</a>
+    """
+    transport = httpx.MockTransport(lambda _: httpx.Response(200, text=page))
+    client = PoliteClient("SEC EDGAR", per_second=1e6, transport=transport)
+    files = "https://www.sec.gov/files"
+    assert published(client) == {
+        "cnsfails202605a": f"{files}/data/other/fails-deliver-data/cnsfails202605a.zip",
+        "cnsfails201910a": f"{files}/data/fails-deliver-data/cnsfails201910a_0.zip",
+        "cnsfails202002b": f"{files}/node/add/data_distribution/cnsfails202002b.zip",
+    }
 
 
 def test_file_names_cover_half_a_month() -> None:
