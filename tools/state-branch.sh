@@ -13,10 +13,12 @@ open)
   found=0
   git ls-remote --exit-code --heads origin state > /dev/null || found=$?
   if [ "$found" -eq 0 ]; then
-    git fetch --quiet origin state
+    # Only the latest version. The past stays on the server, however long it gets.
+    git fetch --quiet --depth 1 origin +refs/heads/state:refs/remotes/origin/state
     git worktree add --quiet -B state state origin/state
   elif [ "$found" -eq 2 ]; then # The server answered, and there is no such branch yet.
-    git worktree add --quiet --orphan -b state state
+    git worktree add --quiet --detach --no-checkout state
+    git -C state switch --quiet --orphan state
     cat > state/README.md <<'NOTE'
 # ASSAY's record
 

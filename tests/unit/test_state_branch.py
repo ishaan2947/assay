@@ -49,7 +49,9 @@ def origin(tmp_path: Path) -> Path:
 
 
 def clone(origin: Path, name: str) -> Path:
-    call("git", "clone", "--quiet", "--branch", "main", str(origin), name, cwd=origin.parent)
+    """As shallow as the one GitHub gives a workflow, and knowing of no branch but main."""
+    shallow = ("--depth", "1", "--branch", "main")
+    call("git", "clone", "--quiet", *shallow, origin.as_uri(), name, cwd=origin.parent)
     return origin.parent / name
 
 
@@ -68,8 +70,14 @@ def test_the_record_survives_from_one_run_to_the_next(origin: Path) -> None:
     script(tuesday, "open")
     assert (tuesday / "state" / "ledger.jsonl").read_text() == "one\n"
     assert "ASSAY's record" in (tuesday / "state" / "README.md").read_text("utf-8")
-    log = call("git", "log", "--format=%s %an", "state", "--", cwd=tuesday).stdout
-    assert log.splitlines() == ["Monday github-actions[bot]"]  # None of the code's own history.
+    (tuesday / "state" / "ledger.jsonl").write_text("one\ntwo\n")
+    script(tuesday, "save", "Tuesday")
+
+    # On the server the past is complete, and neither the code nor its history came along.
+    log = call("git", "log", "--format=%s %an", "state", "--", cwd=origin).stdout
+    assert log.splitlines() == ["Tuesday github-actions[bot]", "Monday github-actions[bot]"]
+    files = call("git", "ls-tree", "-r", "--name-only", "state", cwd=origin).stdout
+    assert files.split() == ["README.md", "ledger.jsonl"]
 
 
 def test_two_runs_can_never_overwrite_each_other(origin: Path) -> None:
