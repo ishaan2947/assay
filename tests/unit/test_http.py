@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
+from pathlib import Path
 
 import httpx
 import pytest
@@ -66,6 +68,40 @@ def test_query_strings_never_reach_errors_or_logs(caplog: pytest.LogCaptureFixtu
         )
     assert "hunter2" not in str(error.value)
     assert "hunter2" not in caplog.text
+
+
+class Cut(httpx.SyncByteStream):
+    """A download whose connection drops halfway."""
+
+    def __iter__(self) -> Iterator[bytes]:
+        yield b"half of i"
+        raise httpx.ReadError("x")
+
+
+def test_a_download_that_breaks_off_starts_again(tmp_path: Path) -> None:
+    waits: list[float] = []
+    responses = [
+        httpx.Response(200, stream=Cut()),
+        httpx.Response(503),
+        httpx.Response(200, content=b"it all"),
+    ]
+    path = tmp_path / "new folder" / "big.zip"
+    client(list(responses), waits).save("https://example.test/big.zip", path)
+    assert path.read_bytes() == b"it all"
+    assert [p.name for p in path.parent.iterdir()] == ["big.zip"]
+    assert len([w for w in waits if w > 0.01]) == 2
+
+
+def test_a_download_that_never_finishes_leaves_nothing_that_looks_finished(tmp_path: Path) -> None:
+    path = tmp_path / "big.zip"
+    with pytest.raises(ProviderError, match="after 4 attempts"):
+        client([httpx.Response(200, stream=Cut()) for _ in range(4)], []).save(
+            "https://example.test/big.zip", path
+        )
+    assert not path.exists()
+    with pytest.raises(NotFoundError):
+        client([httpx.Response(404)], []).save("https://example.test/big.zip", path)
+    assert not path.exists()
 
 
 def test_the_pacer_spaces_requests_evenly() -> None:

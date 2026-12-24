@@ -8,6 +8,7 @@ import threading
 import time
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, Self
 from urllib.parse import urlsplit
 
@@ -117,14 +118,18 @@ class PoliteClient:
         headers: Mapping[str, str] | None = None,
     ) -> httpx.Response:
         """Send a request, retrying only failures that a retry can fix."""
+        return self._retry(
+            url,
+            lambda: self._client.request(method, url, params=params, json=json, headers=headers),
+        )
+
+    def _retry(self, url: str, send: Callable[[], httpx.Response]) -> httpx.Response:
         problem = "no attempt made"
         for attempt in range(1, self._attempts + 1):
             self._pacer.wait()
             wait = min(_MAX_WAIT_SECONDS, 2.0 ** (attempt - 1)) * (0.75 + random.random() / 2)  # noqa: S311
             try:
-                response = self._client.request(
-                    method, url, params=params, json=json, headers=headers
-                )
+                response = send()
             except httpx.TransportError as error:
                 problem = type(error).__name__
             else:
@@ -151,6 +156,24 @@ class PoliteClient:
         raise ProviderError(
             self.provider, f"{problem} from {_where(url)} after {self._attempts} attempts"
         )
+
+    def save(self, url: str, path: Path) -> None:
+        """Stream a large file to disk. It gets its own name only once all of it has arrived."""
+        partial = path.with_name(f"{path.name}.part")
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+        def download() -> httpx.Response:
+            with self._client.stream("GET", url) as response:
+                if response.is_success:
+                    with partial.open("wb") as out:
+                        for piece in response.iter_bytes(1 << 20):
+                            out.write(piece)
+                else:
+                    response.read()
+                return response
+
+        self._retry(url, download)
+        partial.replace(path)
 
     def get_bytes(self, url: str, params: Mapping[str, Any] | None = None) -> bytes:
         return self.request("GET", url, params=params).content

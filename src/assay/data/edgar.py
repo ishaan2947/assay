@@ -165,6 +165,10 @@ class Edgar:
                 ) from error
             raise
 
+    def page(self, url: str) -> str:
+        """Any page on the SEC's site, as it was sent."""
+        return self._get(url).text
+
     def listings(self) -> list[Listing]:
         return parse_listings(self._get(f"{WWW}/files/company_tickers_exchange.json").json())
 
