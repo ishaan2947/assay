@@ -15,6 +15,9 @@ from dataclasses import replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 
+import polars as pl
+import polars.selectors as cs
+
 from assay import config
 from assay.alerts.email import compose
 from assay.alerts.post import send_waiting
@@ -39,10 +42,14 @@ from assay.ops.ledger import LedgerError
 from assay.ops.state import State
 from assay.phrasing import day_text
 from assay.record import Run, Specimen
+from assay.research import report
+from assay.research.study import Study, StudyError, check_order
 from assay.site.build import Edition, Site
+from assay.site.views import trials
 
 Work = Callable[[argparse.Namespace], int]
 
+RESEARCH = Path("research")
 #: Closing prices are final, and past the free feed's 15-minute delay, by this long after the bell.
 _SETTLE_MINUTES = 30
 
@@ -241,7 +248,8 @@ def _build_demo(out: Path, edition: Edition) -> None:
 
 def site(args: argparse.Namespace) -> int:
     rules, edition = config.load(), Edition.from_environment()
-    Site(State(args.state, rules), rules, edition, _now()).build(args.out)
+    past = trials(args.research, rules)
+    Site(State(args.state, rules), rules, edition, _now(), past).build(args.out)
     _build_demo(args.out / "demo", edition)
     print(f"The site is in {args.out}.")
     return 0
@@ -289,6 +297,25 @@ def verify(args: argparse.Namespace) -> int:
     return 0
 
 
+def backtest(args: argparse.Namespace) -> int:
+    """Replay past years from the SEC's public files. It needs no price feed."""
+    rules = config.load()
+    check_order(args.period, args.out, rules)
+    study = Study(Edgar(_secret("SEC_CONTACT_EMAIL")), args.folder, rules)
+    results, found = study.run(args.period)
+    results.save(args.out / f"{args.period}.json")
+    found.select(pl.exclude("which", "sector", "valued", r"^.*\..*$")).with_columns(
+        cs.float().round(4)
+    ).write_csv(args.out / f"{args.period}-finalists.csv")
+    lines = [
+        f"## The {args.period} period", "", report.markdown(results), "",
+        "### What it could see", "", report.quality(results),
+    ]  # fmt: skip
+    print("\n".join(lines))
+    _summary(lines)
+    return 0
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="assay", description="Drills the US stock market for leads worth researching."
@@ -316,12 +343,18 @@ def _parser() -> argparse.ArgumentParser:
 
     sub = with_state(command(site, "site", "Build the website from the record."))
     sub.add_argument("--out", type=Path, default=Path("_site"))
+    sub.add_argument("--research", type=Path, default=RESEARCH, help="the backtest's results")
 
     sub = command(demo, "demo", "Try everything on an invented market, with no keys.")
     sub.add_argument("--out", type=Path, default=Path("demo-site"))
 
     sub = command(test_email, "test-email", "Send one email clearly marked TEST.")
     sub.add_argument("--folder", type=Path, help="write it here instead of sending it")
+
+    sub = command(backtest, "backtest", "Replay past years with today's rules.")
+    sub.add_argument("period", choices=("development", "held-out"))
+    sub.add_argument("--out", type=Path, default=RESEARCH, help="where results are kept")
+    sub.add_argument("--folder", type=Path, default=Path(".archives"), help="for downloads (6 GB)")
 
     with_state(command(verify, "verify", "Check that the record is intact."))
     return parser
@@ -332,7 +365,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     try:
         return int(args.work(args))
-    except (SetupError, MissingContactError, ProviderError, DeliveryError, LedgerError) as error:
+    except (
+        SetupError,
+        MissingContactError,
+        ProviderError,
+        DeliveryError,
+        LedgerError,
+        StudyError,
+    ) as error:
         _output({"problems": str(error)})
         _summary([f"**Failed.** {error}"])
         print(f"error: {error}", file=sys.stderr)

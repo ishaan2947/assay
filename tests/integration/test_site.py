@@ -20,6 +20,8 @@ from assay.ops.ledger import Mark, PublicClose, Strike
 from assay.ops.state import State
 from assay.record import Attempt, Run
 from assay.site.build import Edition, Site
+from assay.site.views import trials
+from tests.fixtures.results import made_up
 
 EDITION = Edition("https://someone.example/assay/", "https://github.com/someone/assay")
 NIGHT = datetime(2026, 12, 29, 4, 0, tzinfo=UTC)  # 11 pm in New York on STORY_ENDS.
@@ -291,6 +293,34 @@ def test_the_demonstration_is_labelled_on_every_page(state: State, build: Build)
     for name, page in pages(out):
         assert "This market and every company in it are invented" in page.text, name
         assert {"name": "robots", "content": "noindex"} in page.all("meta"), name
+
+
+def test_the_backtest_is_told_in_full_losers_included(
+    quiet: State, config: Config, tmp_path: Path
+) -> None:
+    folder = tmp_path / "research"
+
+    def told(rules: str = config.fingerprint()) -> Page:
+        made_up("development", rules).save(folder / "development.json")
+        made_up("held-out", rules).save(folder / "held-out.json")
+        out = tmp_path / rules
+        Site(quiet, config, EDITION, NIGHT, trials(folder, config)).build(out)
+        return read(out, "method/index.html")
+
+    assert trials(folder, config) is None
+    page = told()
+    assert "The 48 strikes beat SPY over 30 days but trailed it over 90" in page.text
+    assert "LOSS 21 Feb 2020, Invented Loser Inc 77.2 −29.0 −41%, SPY −12%" in page.text
+    assert "* It had stopped trading by then" in page.text
+    assert "The development years" in page.text
+    assert "20 to 30 48 +3.6 +1.0 to +6.0 −3.6 −6.0 to −1.0 +3.6 −1.0 to +8.0 too few" in page.text
+    assert "A threshold has changed" not in page.text
+    assert "A threshold has changed since these results" in told("other-rules").text
+
+
+def test_nothing_is_claimed_before_the_backtest_has_run(quiet: State, build: Build) -> None:
+    page = read(build(quiet), "method/index.html").text
+    assert "nothing is claimed for the method until it has" in page
 
 
 def test_an_edition_describes_whatever_repository_it_runs_in(

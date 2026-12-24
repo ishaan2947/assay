@@ -8,20 +8,25 @@ from __future__ import annotations
 import os
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
+from assay import config
 from assay.cli import _build_demo
-from assay.site.build import Edition
+from assay.ops.state import State
+from assay.site.build import Edition, Site
+from assay.site.views import Trials
+from tests.fixtures.results import made_up
 
 sync_api = pytest.importorskip("playwright.sync_api")
 pytestmark = pytest.mark.browser
 
 PAGES = ("", "library/", "ledger/", "method/", "specimens/DEMOG-2026-12-28/",
-         "specimens/DEMOA-2026-12-28/", "404.html")  # fmt: skip
+         "specimens/DEMOA-2026-12-28/", "404.html", "../", "../method/")  # fmt: skip
 
 
 class _Quiet(SimpleHTTPRequestHandler):
@@ -35,9 +40,17 @@ class _Server(ThreadingHTTPServer):
 
 @pytest.fixture(scope="module")
 def address(tmp_path_factory: pytest.TempPathFactory) -> Iterator[str]:
-    """The demonstration site, served from /assay/demo/ as it is on GitHub Pages."""
+    """The demonstration, served from /assay/demo/ as it is on GitHub Pages, inside a real site
+    that has not surveyed anything yet but has a backtest to tell of."""
     root: Path = tmp_path_factory.mktemp("www")
-    _build_demo(root / "assay" / "demo", Edition("https://x.example/assay/", "https://x.example"))
+    edition, rules = Edition("https://x.example/assay/", "https://x.example"), config.load()
+    held_out, development = (
+        made_up(period, rules.fingerprint()) for period in ("held-out", "development")
+    )
+    trials = Trials(held_out, development, outdated=False)
+    night = datetime(2026, 12, 29, 4, tzinfo=UTC)
+    Site(State(root / "state", rules), rules, edition, night, trials).build(root / "assay")
+    _build_demo(root / "assay" / "demo", edition)
     server = _Server(("127.0.0.1", 0), partial(_Quiet, directory=str(root)))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}/assay/demo/"

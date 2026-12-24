@@ -1,0 +1,64 @@
+name: Backtest
+
+# Replays past years with today's thresholds, using nothing but the SEC's public files. Only ever
+# started by hand: the development years as often as the machinery needs, the held-out years once.
+on:
+  workflow_dispatch:
+    inputs:
+      period:
+        description: Which years to replay
+        type: choice
+        options: [development, held-out]
+        default: development
+
+permissions: {}
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+env:
+  UV_PYTHON: "3.13"
+  UV_NO_DEV: "1"
+  UV_LOCKED: "1"
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - run: uv sync
+
+      # Several gigabytes that never change, so a second run need not ask the SEC for them again.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: archives
+        with:
+          path: .archives
+          key: archives-${{ github.run_id }}
+          restore-keys: archives-
+
+      - name: Replay
+        env:
+          SEC_CONTACT_EMAIL: ${{ secrets.SEC_CONTACT_EMAIL }}
+          PERIOD: ${{ inputs.period }}
+        run: uv run assay backtest "$PERIOD"
+
+      # The results are committed by hand, next to a link to the run that made them.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-${{ inputs.period }}
+          path: research/${{ inputs.period }}*
+          if-no-files-found: error
+
+      # Kept even when the replay failed, because every file in there arrived whole.
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: ${{ !cancelled() && !steps.archives.outputs.cache-matched-key }}
+        with:
+          path: .archives
+          key: archives-${{ github.run_id }}

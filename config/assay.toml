@@ -136,3 +136,4 @@ min_results_to_average = 10      # Fewer than this and an average would only mis
 cost_bps_per_side = 20
 development_end = 2018-12-31     # Everything after this date is held out and scored once.
 holding_days = [30, 90, 180, 365]
+headline_days = 180              # The distance charts show. Chosen before any result was seen.

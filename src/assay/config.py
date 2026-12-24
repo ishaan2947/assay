@@ -150,6 +150,13 @@ class Backtest(_Section):
     cost_bps_per_side: Annotated[float, Field(ge=0)]
     development_end: date
     holding_days: list[PositiveInt]
+    headline_days: PositiveInt
+
+    @model_validator(mode="after")
+    def _headline_is_measured(self) -> Self:
+        if self.headline_days not in self.holding_days:
+            raise ValueError("headline_days must be one of holding_days")
+        return self
 
 
 class Config(_Section):

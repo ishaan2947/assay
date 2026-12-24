@@ -8,6 +8,7 @@ period is then scored once, and whatever it says is published.
 from __future__ import annotations
 
 import logging
+import os
 from collections import Counter, defaultdict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -43,6 +44,32 @@ log = logging.getLogger(__name__)
 TAPE_BEGINS = date(2009, 7, 1)
 STUDY_BEGINS = date(2013, 1, 1)
 VOLUMES_BEGIN = date(2012, 1, 1)
+
+
+class StudyError(RuntimeError):
+    """Doing as asked would make the study's results worth less."""
+
+
+def check_order(period: Period, out: Path, config: Config) -> None:
+    """Score the held-out years once, and only after the same thresholds have been rehearsed."""
+    if period == "development":
+        return
+    if (out / "held-out.json").exists():
+        raise StudyError(
+            f"{out / 'held-out.json'} already holds the result, and those years are scored once. "
+            "To repeat the study for yourself, give another folder"
+        )
+    rehearsal = out / "development.json"
+    if not rehearsal.exists() or Results.load(rehearsal).config != config.fingerprint():
+        raise StudyError("run the development years first, with the thresholds as they are now")
+
+
+def _public_run() -> str | None:
+    """Where the log of this run can be read, when it is running on GitHub."""
+    server, name, number = (
+        os.environ.get(f"GITHUB_{word}") for word in ("SERVER_URL", "REPOSITORY", "RUN_ID")
+    )
+    return f"{server}/{name}/actions/runs/{number}" if server and name and number else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -216,6 +243,8 @@ class Study:
         return Results(
             period=period,
             config=self.config.fingerprint(),
+            commit=os.environ.get("GITHUB_SHA"),
+            run=_public_run(),
             first=terms.first,
             last=terms.last,
             prices_to=date.fromordinal(market.ends),

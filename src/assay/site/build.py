@@ -26,6 +26,7 @@ from assay.market_calendar import NEW_YORK
 from assay.ops.state import State
 from assay.phrasing import day_text, listed, percent
 from assay.record import Specimen
+from assay.research import report
 from assay.site import figures, ground, labels, views
 
 _STATIC = Path(__file__).parent / "static"
@@ -120,6 +121,8 @@ def _templates(edition: Edition) -> Environment:
         "counted": _counted,
         "spelled": _spelled,
         "reading": labels.reading,
+        "answer": report.answer,
+        "points": report.points,
         "LAYERS": labels.LAYERS,
         "EVIDENCE": labels.EVIDENCE,
         "ACID": labels.ACID,
@@ -159,10 +162,10 @@ class Site:
         config: Config,
         edition: Edition,
         now: datetime,
-        trials: dict[str, Any] | None = None,
+        trials: views.Trials | None = None,
     ) -> None:
         self.state, self.config, self.edition, self.now = state, config, edition, now
-        self.trials = trials  # The backtest's results, once it has been run.
+        self.trials = trials
         self.env = _templates(edition)
         self.today = views.new_york_day(now)
         self.status = views.status(state, config)
@@ -179,7 +182,7 @@ class Site:
         self._home()
         self._library()
         self._ledger()
-        self._page("method/index.html", "method", trials=self.trials)
+        self._method()
         self._page("404.html", "missing", root=self.edition.path)
         self._pictures()
 
@@ -275,6 +278,14 @@ class Site:
         )
         lines = "".join(f"{line}\n" for line in self.state.ledger.lines())
         self._write("data/ledger.jsonl", lines)
+
+    def _method(self) -> None:
+        words: dict[str, Any] = {"trials": self.trials}
+        if self.trials:
+            bands, days = self.trials.held_out.bands, self.config.backtest.headline_days
+            words["edges_wide"] = figures.edges(bands, days, (720, 330), 17)
+            words["edges_narrow"] = figures.edges(bands, days, (340, 300), 14)
+        self._page("method/index.html", "method", **words)
 
     def _pictures(self) -> None:
         latest = self.state.latest_healthy

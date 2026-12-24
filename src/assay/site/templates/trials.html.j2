@@ -1,0 +1,81 @@
+{% macro against(stat) %}
+{% if stat.edge is none %}<small>too few</small>
+{% elif stat.low is none %}{{ points(stat.edge) }}
+{% else %}{% if stat.low > 0 or stat.high < 0 %}<strong>{{ points(stat.edge) }}</strong>{% else %}{{ points(stat.edge) }}{% endif %} <small class="more">{{ points(stat.low) }} to {{ points(stat.high) }}</small>
+{% endif %}
+{% endmacro %}
+
+{% macro groups(rows, first) %}
+<table class="edges-table">
+  <thead><tr><th scope="col">{{ first }}</th><th scope="col" class="n">Finds</th>{% for s in rows[0].stats %}<th scope="col" class="n">{{ s.days }}<span class="more"> days</span></th>{% endfor %}</tr></thead>
+  <tbody>
+  {% for g in rows %}
+    <tr><td>{{ g.name }}</td><td class="n">{{ "{:,}".format(g.stats[0].count) }}</td>{% for s in g.stats %}<td class="n">{{ against(s) | trim }}</td>{% endfor %}</tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
+
+{% set r = trials.held_out %}
+{% set d = trials.development %}
+{% set headline = config.backtest.headline_days %}
+{% set lowest, highest = r.bands | first, r.bands | selectattr("stats.0.edge", "ne", none) | list | last %}
+<p class="lead">{{ answer(r) }}</p>
+{% if trials.outdated %}
+<p class="trouble">A threshold has changed since these results were made, so they no longer describe ASSAY as it works today.</p>
+{% endif %}
+<p>The rules on this page were run over every week from {{ r.first | day }} to {{ r.last | day }}, with only the filings that were public by each day. The thresholds were fixed beforehand, and these years were scored once.</p>
+<p>About {{ "{:,.0f}".format(r.drilled_a_week) }} companies were drilled each week. Stocks reached the acid test {{ "{:,}".format(r.finalists) }} times, and {{ "{:,}".format(r.rejected["vetoed"]) }} of those were vetoed.</p>
+
+<h3>Do higher grades do better?</h3>
+<figure class="edges">
+  <figcaption>The average result {{ headline }} days on, in percentage points ahead of SPY or behind it, by grade. The lines show the range that luck leaves open.</figcaption>
+  <div class="edges-wide">{{ edges_wide | safe }}</div>
+  <div class="edges-narrow">{{ edges_narrow | safe }}</div>
+</figure>
+
+<h3>Every group at every distance</h3>
+<p>Percentage points ahead of SPY on average, {{ config.backtest.holding_days | listed }} days after a find. Bold means further from zero than luck would explain, nine times in ten.</p>
+{{ groups(r.groups, "Group") }}
+{{ groups(r.bands, "Grade") }}
+
+{% if r.strikes %}
+<details>
+  <summary>Every strike in the replay, including the losers</summary>
+  <table class="edges-table">
+    <thead><tr><th scope="col">Strike</th><th scope="col" class="n">Grade</th>{% for days in config.backtest.holding_days %}<th scope="col" class="n">{{ days }}<span class="more"> days</span></th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for f in r.strikes | reverse %}
+      <tr><td>{{ f.ticker }} <small>{{ f.day | day }}<span class="more">, {{ f.name }}</span></small></td><td class="n">{{ f.grade | tenths }}</td>{% for days in config.backtest.holding_days %}<td class="n">{% if days in f.results %}{{ points(f.results[days][0] - f.results[days][1]) }}{% if days in f.stopped %}<span title="It had stopped trading by then">*</span>{% endif %} <small class="more">{{ f.results[days][0] | signed }}, SPY {{ f.results[days][1] | signed }}</small>{% else %}<small>not yet</small>{% endif %}</td>{% endfor %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% if r.strikes | map(attribute="stopped") | select | list %}<p>* It had stopped trading by then, and is counted at its last price.</p>{% endif %}
+</details>
+{% endif %}
+<details>
+  <summary>The development years, {{ d.first | day }} to {{ d.last | day }}</summary>
+  <p>These were run first, to find mistakes in the machinery. No threshold was changed because of them.</p>
+  {{ groups(d.groups, "Group") }}
+  {{ groups(d.bands, "Grade") }}
+</details>
+
+<h3>How it was measured</h3>
+<ul>
+  <li>Each stock is bought at the first close after it was found and sold a fixed time later. That costs {{ "%g" | format(r.cost_bps_per_side / 100) }}% each way. SPY is charged nothing.</li>
+  <li>Dividends are left out on both sides, because the public files do not carry them.</li>
+  <li>A company counts once every {{ config.alerts.ticker_cooldown_days }} days. The grade table uses the first survey of each month.</li>
+  <li>An average needs at least {{ config.ledger.min_results_to_average }} results. The ranges come from redrawing whole runs of months, because stocks found together rise and fall together.</li>
+</ul>
+
+<h3>What the replay cannot show</h3>
+<ul>
+  <li><strong>Companies that vanished are in it.</strong> The SEC's old files name every share that traded, so there is no list of survivors to flatter the result. {{ "%.1f" | format((1 - r.linked) * 100) }}% of the money traded could not be tied to a company and is left out.</li>
+  <li><strong>Foreign companies are not.</strong> The SEC's volume files cover US ordinary shares only.</li>
+  <li>Prices exist only for days on which somebody failed to deliver the stock. For busy stocks that is most days. Gaps of up to two weeks use the last price.</li>
+  <li>Volume counts trading on the exchanges only, so fewer small companies pass than in the nightly survey.</li>
+  <li>It looks once a week rather than every night, so it misses finds that last a day or two.</li>
+  <li>A company's sector is the one the SEC gives it today, not the one it had then.</li>
+  <li>If a business is spun off while a stock is held, the value handed to shareholders is counted as a loss.</li>
+</ul>
+<p>All of it comes from public files, so anybody can <a href="{{ edition.repository }}#repeat-the-backtest">run it again</a>. Every finalist and its outcome is in <a href="{{ edition.repository }}/tree/main/research">the repository</a>.</p>

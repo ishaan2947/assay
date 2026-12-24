@@ -63,6 +63,8 @@ class Results(_Result):
 
     period: Period
     config: str
+    commit: str | None = None  # The code that made it, and the public run that ran it.
+    run: str | None = None
     first: date
     last: date
     prices_to: date
@@ -207,27 +209,6 @@ def bands(graded: pl.DataFrame, terms: Terms) -> tuple[Group, ...]:
             terms,
         )
         for low, high in BANDS
-    )
-
-
-def plainly(found: Stat, what: str = "strikes") -> str:
-    """One sentence on whether a group beat the market, claiming no more than the numbers allow."""
-    if found.edge is None:
-        return (
-            f"There were only {found.count} {what} to judge by, which is too few to say anything."
-        )
-    if found.low is None or found.high is None:
-        return f"The period is too short to tell what {found.count} {what} owe to luck."
-    points = f"{abs(found.edge) * 100:.1f} percentage points"
-    after = f"over {found.days} days, after costs"
-    if found.low > 0:
-        return f"The {found.count} {what} beat SPY by {points} on average {after}."
-    if found.high < 0:
-        return f"The {found.count} {what} did not beat SPY. They trailed it by {points} {after}."
-    side = "ahead of" if found.edge > 0 else "behind"
-    return (
-        f"The {found.count} {what} did not reliably beat SPY. They finished {points} {side} it "
-        f"{after}, which luck alone could explain."
     )
 
 

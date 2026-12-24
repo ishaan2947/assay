@@ -14,6 +14,8 @@ from assay.core_sample.lettering import Engraver, width
 from assay.core_sample.lithology import ROCKS
 from assay.core_sample.plate import ENAMEL, ENAMEL_DEEP, GOLD, PAINT, PAINT_DIM
 from assay.core_sample.prng import Stream
+from assay.research.report import points
+from assay.research.summary import Group, Stat
 
 _RADIUS, _CM, _PAD = 36.0, 7.0, 10.0
 _LENGTH = RUN_CM * _CM
@@ -182,4 +184,65 @@ def depths(holes: Sequence[Hole], bar: float, size: tuple[int, int], letter: flo
         f'<text class="bar-name" x="{num(edge + 8)}" y="{num(y + letter * 0.34)}">'
         f"strike bar {bar:g}</text>"
     )
+    return f'<svg viewBox="0 0 {w} {h}" role="group">{"".join(parts)}</svg>'
+
+
+def _reach(stat: Stat) -> tuple[float, float]:
+    """The lowest and highest point an average's mark covers."""
+    edge = stat.edge or 0.0
+    return (
+        edge if stat.low is None else min(edge, stat.low),
+        edge if stat.high is None else max(edge, stat.high),
+    )
+
+
+def edges(groups: Sequence[Group], days: int, size: tuple[int, int], letter: float) -> str:
+    """Each group's average against the market, with the range that luck leaves open."""
+    w, h = size
+    top, foot, left = letter * 1.4, letter * 1.9, letter * 3.1
+    stats = [next(s for s in group.stats if s.days == days) for group in groups]
+    known = [_reach(s) for s in stats if s.edge is not None]
+    low = min([-0.01, *(r[0] for r in known)])
+    high = max([0.01, *(r[1] for r in known)])
+    step = next(s for s in (0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0) if (high - low) / s <= 6)
+    bottom_tick, top_tick = math.floor(low / step), math.ceil(high / step)
+    scale = (h - top - foot) / ((top_tick - bottom_tick) * step)
+
+    def at(share: float) -> float:
+        return top + (top_tick * step - share) * scale
+
+    parts = []
+    for tick in range(bottom_tick, top_tick + 1):
+        y = at(tick * step)
+        kind = "bar" if tick == 0 else "grid"
+        words = "SPY" if tick == 0 else points(tick * step).removesuffix(".0")
+        parts.append(
+            f'<path class="{kind}" d="M{num(left)} {num(y)}H{w}"/>'
+            f'<text class="{"bar-name" if tick == 0 else "tick"}" x="{num(left - 9)}" '
+            f'y="{num(y + letter * 0.34)}" text-anchor="end">{words}</text>'
+        )
+    pitch = (w - left) / len(groups)
+    for i, (group, stat) in enumerate(zip(groups, stats, strict=True)):
+        x = left + (i + 0.5) * pitch
+        name = group.name.replace(" to ", "\u2013").replace(" and up", "+")
+        parts.append(
+            f'<text class="tick" x="{num(x)}" y="{num(h - letter * 0.4)}" '
+            f'text-anchor="middle">{name}</text>'
+        )
+        if stat.edge is None:
+            parts.append(
+                f'<text class="tick" x="{num(x)}" y="{num(at(0) - letter * 0.5)}" '
+                'text-anchor="middle">too few</text>'
+            )
+            continue
+        reach_low, reach_high = _reach(stat)
+        told = f"{group.name}: {points(stat.edge)} points against SPY, from {stat.count:,} finds"
+        if stat.low is not None and stat.high is not None:
+            told += f". Luck leaves {points(stat.low)} to {points(stat.high)} open"
+        parts.append(
+            f'<g class="edge"><title>{told}</title><rect class="hit" x="{num(x - pitch / 2)}" '
+            f'y="{num(top)}" width="{num(pitch)}" height="{num(h - top - foot)}"/>'
+            f'<path class="range" d="M{num(x)} {num(at(reach_high))}V{num(at(reach_low))}"/>'
+            f'<circle cx="{num(x)}" cy="{num(at(stat.edge))}" r="6"/></g>'
+        )
     return f'<svg viewBox="0 0 {w} {h}" role="group">{"".join(parts)}</svg>'

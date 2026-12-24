@@ -8,7 +8,7 @@ from pathlib import Path
 import polars as pl
 import pytest
 
-from assay import config, pipeline
+from assay import cli, config, pipeline
 from assay.demo import DemoMarket
 from assay.pipeline import Findings
 from assay.research.replay import Crew
@@ -137,3 +137,35 @@ def test_the_development_run_is_never_shown_the_held_out_years(tmp_path: Path) -
     ]
     strikes = [find for find in results.strikes if 90 in find.results]
     assert not strikes  # Ninety days on would have been past the cut.
+
+
+def test_the_command_keeps_its_results_and_will_not_score_the_same_years_twice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    made, out = archives(), tmp_path / "research"
+    monkeypatch.setenv("SEC_CONTACT_EMAIL", "someone@example.com")
+    monkeypatch.setattr(cli, "Study", lambda _, folder, __: study(made, folder))
+    monkeypatch.setattr(config, "load", lambda: RULES)
+
+    def backtest(period: str) -> int:
+        folders = ["--out", str(out), "--folder", str(tmp_path / "files")]
+        return cli.main(["backtest", period, *folders])
+
+    assert backtest("held-out") == 1
+    assert "development years first" in capsys.readouterr().err
+    assert backtest("development") == 0
+    assert backtest("held-out") == 0
+    told = capsys.readouterr().out
+    assert "## The held-out period" in told
+    assert "| Survived the acid |" in told
+    kept = Results.load(out / "held-out.json")
+    assert kept.config == RULES.fingerprint()
+    finds = pl.read_csv(out / "held-out-finalists.csv", try_parse_dates=True)
+    assert finds.height == kept.finalists
+    assert {"day", "ticker", "grade", "quality", "reasons", "own_30", "market_30"} < set(
+        finds.columns
+    )
+    before = (out / "held-out.json").read_bytes()
+    assert backtest("held-out") == 1
+    assert "scored once" in capsys.readouterr().err
+    assert (out / "held-out.json").read_bytes() == before

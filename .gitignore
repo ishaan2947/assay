@@ -21,6 +21,7 @@ htmlcov/
 /state/
 /_site/
 /.cache/
+/.archives/
 /scratch/
 
 # Editors and OS

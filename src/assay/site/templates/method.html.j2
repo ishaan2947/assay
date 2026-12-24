@@ -64,6 +64,8 @@
     <h2>Does it work?</h2>
     {% if trials %}
     {% include "trials.html.j2" %}
+    {% elif edition.demo %}
+    <p>An invented market can prove nothing. The real answer is on <a href="{{ root }}../method/#backtest">the real site</a>.</p>
     {% else %}
     <p>Not known yet. The backtest has not been run, and nothing is claimed for the method until it has.</p>
     {% endif %}

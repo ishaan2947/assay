@@ -15,7 +15,7 @@ from pathlib import Path
 from urllib.parse import urljoin
 
 from assay.data.edgar import WWW, Edgar
-from assay.data.http import in_parallel
+from assay.data.http import ProviderError, in_parallel
 from assay.data.prices.sec import PAGE as CLOSES_PAGE
 
 log = logging.getLogger(__name__)
@@ -92,9 +92,10 @@ def stock(edgar: Edgar, shelf: Shelf, start: date, end: date, folder: Path) -> l
     wanted = sorted(period for period in listed if period[0] <= end and period[1] >= start)
     for before, after in pairwise(wanted):
         if after[0] != before[1] + timedelta(days=1):
-            raise ValueError(f"the SEC lists no {shelf.name} between {before[1]} and {after[0]}")
+            gap = f"no {shelf.name} are listed between {before[1]} and {after[0]}"
+            raise ProviderError("SEC", gap)
     if not wanted or wanted[0][0] > start:
-        raise ValueError(f"the SEC lists no {shelf.name} from {start}")
+        raise ProviderError("SEC", f"no {shelf.name} are listed from {start}")
 
     def fetch(period: Period) -> Path:
         path = folder / shelf.name / f"{period[0]:%Y%m%d}.zip"

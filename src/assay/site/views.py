@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from statistics import median
 
 from assay.config import Config
@@ -13,6 +14,7 @@ from assay.ops import shadow
 from assay.ops.ledger import Mark, PublicClose, Strike
 from assay.ops.state import State
 from assay.record import Run, Specimen
+from assay.research.summary import Results
 from assay.site.figures import Hole
 
 #: A healthy night's work is finished long before this many hours after the close.
@@ -167,6 +169,24 @@ def averages(state: State, config: Config) -> list[Average]:
             )
         )
     return out
+
+
+@dataclass(frozen=True, slots=True)
+class Trials:
+    """The backtest, once its held-out years have been scored."""
+
+    held_out: Results
+    development: Results
+    outdated: bool  # Whether a threshold has changed since.
+
+
+def trials(folder: Path, config: Config) -> Trials | None:
+    if not (folder / "held-out.json").exists():
+        return None
+    held_out, development = (
+        Results.load(folder / f"{name}.json") for name in ("held-out", "development")
+    )
+    return Trials(held_out, development, held_out.config != config.fingerprint())
 
 
 def new_york_day(now: datetime) -> date:

@@ -39,6 +39,12 @@ def test_points_that_do_not_total_100_are_refused(raw: dict[str, Any]) -> None:
         config.Config.model_validate(raw)
 
 
+def test_the_distance_judged_by_has_to_be_one_that_is_measured(raw: dict[str, Any]) -> None:
+    raw["backtest"]["headline_days"] = 45
+    with pytest.raises(ValidationError, match="one of holding_days"):
+        config.Config.model_validate(raw)
+
+
 def test_a_typo_is_an_error_not_a_silent_default(raw: dict[str, Any]) -> None:
     raw["strike"]["min_graed"] = 10
     with pytest.raises(ValidationError):

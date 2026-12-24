@@ -286,12 +286,41 @@ caption { text-align: left; padding-bottom: 8px; font-weight: 600; }
 .method li { padding: 4px 0; }
 .method .layer td:first-child { width: 46%; }
 
+/* The backtest */
+
+#backtest h3 { margin-top: 44px; }
+#backtest h3 + *, #backtest details p { margin-top: 10px; }
+#backtest .lead + p, #backtest .trouble + p, #backtest table, #backtest details, #backtest ul + p { margin-top: 20px; }
+.edges { margin: 0; }
+.edges figcaption { margin-bottom: 14px; }
+.edges svg { width: 100%; height: auto; }
+.edges-wide { display: none; }
+.edges .grid { stroke: var(--rule); stroke-width: 1; fill: none; }
+.edges .bar { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 6 4; fill: none; }
+.edges .tick, .edges .bar-name { font: 400 17px var(--body); fill: var(--soft); }
+.edges-narrow .tick, .edges-narrow .bar-name { font-size: 14px; }
+.edges .bar-name { fill: var(--ink); font-weight: 600; }
+.edges .range { stroke: var(--fill); stroke-width: 2; fill: none; }
+.edges circle { fill: var(--fill); stroke: var(--paper); stroke-width: 2; }
+.edges .hit { fill: transparent; }
+.edges .edge:hover circle { fill: var(--ink); }
+.edges-table th, .edges-table td { padding-right: 10px; }
+.edges-table td:first-child small { display: block; white-space: nowrap; }
+.more { display: none; }
+
 @media (max-width: 479px) {
   .nameplate nav { width: 100%; }
   .nameplate ul { justify-content: space-between; margin-inline: -4px; }
   .nameplate li a { padding-inline: 4px; font-size: 1rem; }
 }
+@media (min-width: 600px) {
+  .edges-wide { display: block; }
+  .edges-narrow { display: none; }
+}
 @media (min-width: 760px) {
+  .more { display: inline; }
+  small.more { display: block; }
+  .edges-table td:first-child small { white-space: normal; }
   .rock { grid-template-columns: 112px 1fr; column-gap: 32px; }
   .rock .run { height: calc(100% + 12px); }
   .rock .cap { top: -9px; }

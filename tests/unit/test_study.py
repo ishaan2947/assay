@@ -11,17 +11,20 @@ import numpy as np
 import polars as pl
 import pytest
 
+from assay.config import load
 from assay.data.edgar import Edgar
-from assay.data.http import PoliteClient
+from assay.data.http import PoliteClient, ProviderError
 from assay.market_calendar import sessions_between
-from assay.research import summary, tape
+from assay.research import report, summary, tape
 from assay.research.library import CLOSES, DEALINGS, VOLUMES, stock
 from assay.research.outcomes import Market, outcomes
 from assay.research.quotes import Quotes, Share, Splits, find_splits
 from assay.research.register import lines, owners, read_dealings, tickers_in, with_owner
 from assay.research.replay import survey_days
-from assay.research.summary import Stat, Terms, first_finds, luck, plainly, stat
+from assay.research.study import StudyError, check_order
+from assay.research.summary import Group, Stat, Terms, first_finds, luck, stat
 from tests.fixtures.archives import VOLUME_HEADINGS, zipped
+from tests.fixtures.results import BETTER, EVEN, FEW, WORSE, made_up
 
 DAYS = sessions_between(date(2020, 1, 2), date(2021, 6, 30))
 SESSIONS = np.array([d.toordinal() for d in DAYS], dtype=np.int32)
@@ -55,9 +58,9 @@ def test_a_hole_in_the_archives_stops_the_study(tmp_path: Path) -> None:
         transport=httpx.MockTransport(lambda _: httpx.Response(200, text="".join(links))),
     )  # fmt: skip
     edgar = Edgar("someone@example.com", client)
-    with pytest.raises(ValueError, match="no dealings between 2020-06-30 and 2020-10-01"):
+    with pytest.raises(ProviderError, match="between 2020-06-30 and 2020-10-01"):
         stock(edgar, DEALINGS, date(2020, 2, 1), date(2021, 2, 1), tmp_path)
-    with pytest.raises(ValueError, match="no dealings from 2019-01-01"):
+    with pytest.raises(ProviderError, match="listed from 2019-01-01"):
         stock(edgar, DEALINGS, date(2019, 1, 1), date(2020, 2, 1), tmp_path)
     assert len(stock(edgar, DEALINGS, date(2020, 2, 1), date(2020, 5, 1), tmp_path)) == 2
 
@@ -312,7 +315,6 @@ def test_costs_come_out_on_the_way_in_and_on_the_way_out() -> None:
 def test_too_few_finds_are_counted_but_never_averaged() -> None:
     few = finds(*((date(2016, m, 1), m, 0.5, 0.0) for m in range(1, 10)))
     assert stat(few, 30, TERMS) == Stat(days=30, count=9)
-    assert "too few" in plainly(stat(few, 30, TERMS))
 
 
 def test_an_edge_that_luck_could_explain_is_not_called_an_edge() -> None:
@@ -320,19 +322,49 @@ def test_an_edge_that_luck_could_explain_is_not_called_an_edge() -> None:
     won = stat(steady, 30, TERMS)
     assert won.edge == pytest.approx(0.0358, abs=1e-4)
     assert won.low == won.high == won.edge
-    assert plainly(won).startswith("The 48 strikes beat SPY by 3.6 percentage points")
 
     # Drawn once and kept: tidy ups and downs would cancel out inside every run of months.
     swings = np.random.default_rng(7).permutation([0.5, -0.45] * 24)
-    wild = steady.with_columns(own_30=pl.Series(swings))
-    tossed = stat(wild, 30, TERMS)
+    tossed = stat(steady.with_columns(own_30=pl.Series(swings)), 30, TERMS)
     assert tossed.low is not None
     assert tossed.high is not None
     assert tossed.low < 0 < tossed.high
-    assert "did not reliably beat SPY" in plainly(tossed)
 
-    lost = stat(steady.with_columns(own_30=pl.lit(-0.02)), 30, TERMS)
-    assert "did not beat SPY. They trailed it by" in plainly(lost)
+
+@pytest.mark.parametrize(
+    ("stats", "words"),
+    [
+        ([Stat(days=30, count=0)], "There were no strikes to judge by."),
+        ([Stat(days=30, count=1)], "only one strike to judge by, which is too few"),
+        ([Stat(days=30, count=9), FEW], "only 9 strikes to judge by, which is too few"),
+        ([Stat(days=30, count=12, edge=0.5)], "too short to tell what 12 strikes owe to luck"),
+        ([EVEN, FEW], "The 46 strikes did not reliably beat SPY over 180 days."),
+        ([WORSE, EVEN], "did not beat SPY. Over 90 days they trailed it by more than luck"),
+        ([BETTER, EVEN], "beat SPY over 30 days by more than luck would explain, but not over 180"),
+        ([BETTER, WORSE], "beat SPY over 30 days but trailed it over 90, both by more than luck"),
+    ],
+)
+def test_the_verdict_claims_no_more_than_the_numbers_allow(stats: list[Stat], words: str) -> None:
+    group = Group(name="Strikes", stats=tuple(stats))
+    assert words in report.verdict(group, "strikes")
+
+
+def test_the_answer_does_not_say_the_same_thing_twice() -> None:
+    def answer(strikes: Stat, finalists: Stat) -> str:
+        groups = (
+            Group(name="Strikes", stats=(strikes,)), Group(name="Finalists", stats=(finalists,))
+        )  # fmt: skip
+        return report.answer(made_up("held-out", "x").model_copy(update={"groups": groups}))
+
+    many = EVEN.model_copy(update={"count": 900})
+    assert answer(EVEN, many) == (
+        "The 46 strikes did not reliably beat SPY over 180 days. "
+        "Nor did the 900 finalists they were picked from."
+    )
+    assert answer(BETTER, many).endswith(
+        "The 900 finalists did not reliably beat SPY over 180 days."
+    )
+    assert answer(FEW, many).startswith("There were only 4 strikes to judge by")
 
 
 def test_luck_treats_a_cluster_of_finds_as_one_event() -> None:
@@ -357,6 +389,34 @@ def test_surveys_fall_on_the_last_session_of_each_week() -> None:
     days = survey_days(date(2026, 12, 14), date(2027, 1, 8))
     assert days == [date(2026, 12, 18), date(2026, 12, 24), date(2026, 12, 31), date(2027, 1, 8)]
     assert math.isclose(len(survey_days(date(2013, 1, 1), date(2018, 12, 31))), 313, abs_tol=1)
+
+
+def test_the_held_out_years_are_scored_once_and_only_after_a_rehearsal(tmp_path: Path) -> None:
+    rules = load()
+    check_order("development", tmp_path, rules)
+    with pytest.raises(StudyError, match="development years first"):
+        check_order("held-out", tmp_path, rules)
+    made_up("development", "other rules").save(tmp_path / "development.json")
+    with pytest.raises(StudyError, match="development years first"):
+        check_order("held-out", tmp_path, rules)
+    made_up("development", rules.fingerprint()).save(tmp_path / "development.json")
+    check_order("held-out", tmp_path, rules)
+    made_up("held-out", rules.fingerprint()).save(tmp_path / "held-out.json")
+    with pytest.raises(StudyError, match="scored once"):
+        check_order("held-out", tmp_path, rules)
+    check_order("development", tmp_path, rules)
+
+
+def test_the_report_shows_every_group_and_every_distance() -> None:
+    text = report.markdown(made_up("held-out", "x"))
+    assert "| Group | Finds | 30 days | 90 days | 180 days | 365 days |" in text
+    row = "| Strikes | 48 | +3.6 (+1.0 to +6.0) | −3.6 (−6.0 to −1.0) | +3.6 (−1.0 to +8.0) |"
+    assert f"{row} too few |" in text
+    assert "about 1,230 companies" in text
+    assert "1,200 were vetoed" in text
+    seen = report.quality(made_up("held-out", "x"))
+    assert "98.7%" in seen
+    assert "2022 −19.5%, 2023 +24.0%" in seen
 
 
 def test_an_empty_split_changes_nothing() -> None:
