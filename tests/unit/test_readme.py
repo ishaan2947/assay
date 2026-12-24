@@ -9,6 +9,7 @@ from pathlib import Path
 
 from assay.config import load
 from assay.core_sample.banner import BANNER, CARD, NARROW, nameplate, perfect_core
+from assay.core_sample.flowsheet import flowsheet, narrow, overflows, wide
 from assay.site.labels import ACID
 
 ROOT = Path(__file__).parents[2]
@@ -70,3 +71,19 @@ def test_the_nameplate_shows_a_perfect_core_and_the_strike_bar() -> None:
         assert drawn == nameplate(rules, shape)
         assert "rejects almost everything" in drawn
         assert drawn.count('fill="#dba11f"') == 5 * rules.specimen.max_veins
+
+
+def test_the_flowsheet_fits_its_plate_and_quotes_the_rules() -> None:
+    rules = load()
+    for sheet in (wide(), narrow()):
+        assert not overflows(rules, sheet, len(ACID))
+        assert overflows(rules, sheet, 10**12)  # The check itself notices words that are too long.
+        for card in sheet.cards:
+            assert min(card.x, card.y) >= 30
+            assert card.x + card.w <= sheet.width - 30
+            assert card.y + card.h <= sheet.height - 30
+        assert flowsheet(rules, sheet, len(ACID)) == flowsheet(rules, sheet, len(ACID))
+    shown = re.search(r'flowsheet.svg" width="100%" alt="([^"]+)"', README)
+    assert shown
+    assert f"{len(ACID)} ways to fail" in shown[1]
+    assert f"{rules.strike.min_grade:g} of 100" in shown[1]

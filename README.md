@@ -76,20 +76,10 @@ From now on the [ledger](https://ishaan2947.github.io/assay/ledger/) keeps score
 
 ## How it runs
 
-```mermaid
-flowchart TD
-    SEC["<b>SEC EDGAR</b><br>accounts, insider trades, filings"] --> survey
-    FEED["<b>Alpaca</b><br>closing prices"] --> survey
-    subgraph night["GitHub Actions, after every close"]
-        survey["<b>Survey</b><br>every NYSE and Nasdaq company"] --> drill["<b>Drill</b><br>five layers of evidence"]
-        drill --> acid["<b>Acid test</b><br>fourteen ways to fail"]
-        acid --> strike{"<b>Strike?</b>"}
-    end
-    strike -->|always| record[("<b>The record</b><br>ledger, cores, sent mail")]
-    record --> site["<b>Website</b><br>GitHub Pages"]
-    strike -->|rarely| mail["<b>Email</b><br>Resend"]
-    night -.->|if anything breaks| issue["<b>GitHub issue</b>"]
-```
+<picture>
+  <source media="(max-width: 640px)" srcset="docs/flowsheet-narrow.svg">
+  <img src="docs/flowsheet.svg" width="100%" alt="After every close, GitHub Actions passes filings from SEC EDGAR and closing prices from Alpaca through four narrowing stages. The survey takes every listed company, the drill looks for five layers of evidence, the acid test has 14 ways to fail them, and a strike needs 75 of 100 and no vetoes. Every night the results go into the record, which feeds the website and is read again the next night. Rarely, a strike leads to an email sent by Resend. If anything breaks, a GitHub issue is opened, never an email.">
+</picture>
 
 - **Nothing to rent.** It runs on GitHub's free runners and pages, with free data and free email.
 - **Nights are never doubled or skipped.** Four slots a night share one job. The first to run does the work, and the rest find it done. Holidays, early closes, clock changes and late starts are tested for two years ahead.

@@ -114,7 +114,7 @@ So far it has only been tested against a stand-in for Claude, because a real cal
 
 **Turned down:** Actions caches and artifacts, which expire. A database, which costs money or an account. Committing to `main`, which would bury the code's history under nightly data.
 
-Every ledger entry carries the hash of the one before, so an old entry cannot be changed without breaking all that follow. Saving never forces a push. If anything else has written to the branch, the run stops.
+Every ledger entry carries the hash of the one before, so an old entry cannot be changed without breaking all that follow. Saving never forces a push. If anything else has written to the branch, the run stops. A [rule on GitHub](https://github.com/ishaan2947/assay/rules) also refuses to let anybody, the owner included, rewrite or delete the branch.
 
 ## 9. When it runs
 

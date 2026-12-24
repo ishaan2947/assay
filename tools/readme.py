@@ -13,7 +13,9 @@ import sys
 from pathlib import Path
 
 from assay import config
+from assay.acid import TESTS
 from assay.core_sample.banner import BANNER, CARD, NARROW, nameplate
+from assay.core_sample.flowsheet import flowsheet, narrow, wide
 from assay.core_sample.lithology import ROCKS
 from assay.core_sample.plate import to_png
 from assay.research.report import markdown
@@ -70,6 +72,8 @@ def main() -> int:
         README: rebuilt(README.read_text("utf-8")),
         ROOT / "docs" / "banner.svg": nameplate(rules, BANNER),
         ROOT / "docs" / "banner-narrow.svg": nameplate(rules, NARROW),
+        ROOT / "docs" / "flowsheet.svg": flowsheet(rules, wide(), len(TESTS)),
+        ROOT / "docs" / "flowsheet-narrow.svg": flowsheet(rules, narrow(), len(TESTS)),
     }
     stale = [p for p, text in wanted.items() if not p.exists() or p.read_text("utf-8") != text]
     if "--check" in sys.argv[1:]:
