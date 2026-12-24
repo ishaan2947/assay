@@ -43,13 +43,13 @@ Every finalist is drawn as a drill core, and the drawing is an exact chart.
 Fixed rules do the grading, with no AI and no human judgement. [One commented file](config/assay.toml) holds every threshold.
 
 <!-- layers: written by tools/readme.py -->
-| Layer | Rock | Points | The question |
-|---|---|--:|---|
-| **Quality** | granite | 25 | Is this a good business? Return on capital, free cash flow, margins and debt. |
-| **Value** | limestone | 20 | Is it cheap against its own past and its sector? What you pay for its operating profit and its free cash. |
-| **Dislocation** | breccia | 20 | Has the price broken away from the business? It has to have fallen much further than sales, profit or cash. |
-| **Conviction** | conglomerate | 15 | Are several insiders buying with their own money? Purchases on the open market, from the forms they must file. |
-| **Momentum** | greensand | 20 | Is the business itself improving? Revenue, margins and operating profit, against a year ago. |
+| Layer | The question |
+|---|---|
+| **Quality**<br>25 points<br>granite | Is this a good business? Return on capital, free cash flow, margins and debt. |
+| **Value**<br>20 points<br>limestone | Is it cheap against its own past and its sector? What you pay for its operating profit and its free cash. |
+| **Dislocation**<br>20 points<br>breccia | Has the price broken away from the business? It has to have fallen much further than sales, profit or cash. |
+| **Conviction**<br>15 points<br>conglomerate | Are several insiders buying with their own money? Purchases on the open market, from the forms they must file. |
+| **Momentum**<br>20 points<br>greensand | Is the business itself improving? Revenue, margins and operating profit, against a year ago. |
 <!-- /layers -->
 
 Each layer is scored from 0 to 100 on its own. Missing data earns nothing, so a gap can only lower a grade. A test tries to break that rule with random companies on every change.

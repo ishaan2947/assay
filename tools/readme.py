@@ -27,13 +27,14 @@ README = ROOT / "README.md"
 
 
 def layers() -> str:
+    """Two columns only, because a phone has room for no more."""
     rules = config.load()
     rows = [
-        f"| **{LAYERS[name][0]}** | {ROCKS[name].name} | {rules.composite.weights[name]:g} "
+        f"| **{LAYERS[name][0]}**<br>{rules.composite.weights[name]:g} points<br>{ROCKS[name].name} "
         f"| {LAYERS[name][1]} {KEY[name]} |"
         for name in reversed(config.LAYER_NAMES)
     ]
-    return "\n".join(["| Layer | Rock | Points | The question |", "|---|---|--:|---|", *rows])
+    return "\n".join(["| Layer | The question |", "|---|---|", *rows])
 
 
 def results() -> str:
