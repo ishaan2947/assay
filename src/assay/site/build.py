@@ -18,6 +18,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescap
 from markupsafe import Markup
 
 from assay.config import LAYER_NAMES, Config
+from assay.core_sample.banner import CARD, nameplate
 from assay.core_sample.core import in_tenths
 from assay.core_sample.lettering import FONT_DIR
 from assay.core_sample.lithology import ROCKS
@@ -214,6 +215,7 @@ class Site:
         for layer in LAYER_NAMES:
             self._write(f"rocks/{layer}.svg", figures.rock(layer))
         self._write("rocks/cap.svg", figures.cap(LAYER_NAMES[0]))
+        (self.out / "social.png").write_bytes(to_png(nameplate(self.config, CARD), CARD.width))
 
     def _home(self) -> None:
         run, state = self.state.latest_healthy, self.state

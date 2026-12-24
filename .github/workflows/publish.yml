@@ -13,6 +13,7 @@ on:
       - src/assay/assets/**
       - src/assay/research/**
       - config/**
+      - research/**
       - .github/workflows/publish.yml
 
 permissions: {}
