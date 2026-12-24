@@ -5,7 +5,7 @@ from datetime import date, timedelta
 import pytest
 
 from assay.data.insiders import Trade, is_senior, parse_form4, summarise
-from tests.fixtures.form4 import form4
+from assay.demo import form4
 
 FILED = date(2026, 3, 4)
 DAY = date(2026, 3, 10)

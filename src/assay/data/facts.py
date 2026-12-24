@@ -23,6 +23,7 @@ from assay.data.concepts import (
 _QUARTER = range(75, 121)  # Retailers use 12- and 16-week quarters.
 _YEAR = range(345, 386)
 _SLACK = timedelta(days=7)
+_MEMORY = timedelta(days=8 * 365)  # Nothing here looks back further than five fiscal years.
 
 #: Reports by US companies that file every quarter. Foreign companies use other forms.
 REPORTS = frozenset({"10-K", "10-Q", "10-KT", "10-QT"})
@@ -123,9 +124,9 @@ class _Tag:
             self.periods[fact.start, fact.end] = fact.value
 
     def discrete(
-        self, *, additive: bool
+        self, since: date, *, additive: bool
     ) -> tuple[dict[date, tuple[date, float]], dict[date, float]]:
-        """Split what was reported into single quarters and full years.
+        """Split what was reported for periods starting after ``since`` into quarters and years.
 
         Cash flow statements report the year to date, so most quarters are differences between
         two cumulative figures that share a start date. That only works for amounts that add up;
@@ -134,7 +135,8 @@ class _Tag:
         quarters: dict[date, tuple[date, float]] = {}
         years: dict[date, float] = {}
         by_start: dict[date, list[tuple[date, float]]] = {}
-        for (start, end), value in self.periods.items():
+        periods = [(s, e, v) for (s, e), v in self.periods.items() if s >= since]
+        for start, end, value in periods:
             days = (end - start).days + 1
             if days in _YEAR:
                 years[end] = value
@@ -147,7 +149,7 @@ class _Tag:
                 if (end - previous_end).days in _QUARTER:
                     quarters[end] = (previous_end + timedelta(days=1), value - previous_value)
                 previous_end, previous_value = end, value
-        for (start, end), value in self.periods.items():
+        for start, end, value in periods:
             if (end - start).days + 1 in _QUARTER:
                 quarters[end] = (start, value)  # A figure reported outright beats a derived one.
         if additive:
@@ -185,11 +187,11 @@ class _Flow:
     years: dict[date, float]
 
     @classmethod
-    def build(cls, tags: Iterable[_Tag], *, additive: bool = True) -> _Flow:
+    def build(cls, tags: Iterable[_Tag], since: date, *, additive: bool = True) -> _Flow:
         quarters: dict[date, tuple[date, float]] = {}
         years: dict[date, float] = {}
         for tag in tags:
-            q, y = tag.discrete(additive=additive)
+            q, y = tag.discrete(since, additive=additive)
             for end, quarter in q.items():
                 quarters.setdefault(end, quarter)
             for end, value in y.items():
@@ -206,7 +208,8 @@ class _Flow:
             return reported
         total, cursor, first = 0.0, end, end
         for _ in range(4):
-            match = next((d for d in self.quarters if _near(d, cursor)), None)
+            match = cursor if cursor in self.quarters else None
+            match = match or next((d for d in self.quarters if _near(d, cursor)), None)
             if match is None:
                 return None
             first, value = self.quarters[match]
@@ -355,8 +358,16 @@ def _summarise(
     shares: tuple[date, float] | None,
     first_seen: dict[date, date],
 ) -> Fundamentals | None:
+    newest = max(
+        (end for tag in FLOWS["revenue"] if tag in known for _, end in known[tag].periods),
+        default=None,
+    )
+    if newest is None:
+        return None
+    since = newest - _MEMORY
+
     def flow(tags: tuple[str, ...], *, additive: bool = True) -> _Flow:
-        return _Flow.build((known[tag] for tag in tags if tag in known), additive=additive)
+        return _Flow.build((known[tag] for tag in tags if tag in known), since, additive=additive)
 
     revenue = flow(FLOWS["revenue"])
     ends = {*revenue.quarters, *revenue.years}

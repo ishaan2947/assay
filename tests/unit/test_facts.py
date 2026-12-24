@@ -11,7 +11,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from assay.data.facts import FactBook, Fundamentals
-from tests.fixtures.filer import DemoFiler, steady_grower
+from assay.demo import DemoFiler
+from tests.fixtures.filer import steady_grower
 
 FILER = steady_grower()
 PAYLOAD = FILER.payload()

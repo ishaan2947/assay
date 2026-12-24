@@ -12,8 +12,8 @@ import pytest
 from assay.data.desk import Desk
 from assay.data.edgar import Edgar, MissingContactError
 from assay.data.http import PoliteClient
+from assay.demo import form4
 from tests.fixtures.filer import steady_grower
-from tests.fixtures.form4 import form4
 
 SESSION = date(2023, 11, 10)  # A Friday, after the third-quarter reports of 4 November.
 

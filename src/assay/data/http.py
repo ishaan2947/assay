@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 import httpx
 
 log = logging.getLogger(__name__)
+# httpx logs every URL in full, query string and all. ASSAY says what it is doing in its own words.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 RETRYABLE = frozenset({408, 425, 429, 500, 502, 503, 504})
 _MAX_WAIT_SECONDS = 60.0
