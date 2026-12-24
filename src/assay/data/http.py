@@ -22,10 +22,13 @@ _MAX_WAIT_SECONDS = 60.0
 class ProviderError(RuntimeError):
     """A data provider could not give a usable answer."""
 
-    def __init__(self, provider: str, message: str, status: int | None = None) -> None:
+    def __init__(
+        self, provider: str, message: str, status: int | None = None, body: str = ""
+    ) -> None:
         super().__init__(f"{provider}: {message}")
         self.provider = provider
         self.status = status
+        self.body = body  # For telling refusals apart. Never logged.
 
 
 class NotFoundError(ProviderError):
@@ -132,6 +135,7 @@ class PoliteClient:
                         self.provider,
                         f"HTTP {response.status_code} from {_where(url)}",
                         response.status_code,
+                        response.text[:4000],
                     )
                 problem = f"HTTP {response.status_code}"
                 asked = response.headers.get("retry-after", "")

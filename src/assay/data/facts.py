@@ -198,17 +198,17 @@ class _Flow:
             cursor = first - timedelta(days=1)
         return total if (end - first).days + 1 in range(340, 392) else None
 
-    def recent_years(self, end: date, count: int) -> tuple[float, ...]:
+    def recent_years(self, end: date, count: int) -> tuple[tuple[date, float], ...]:
         """Consecutive fiscal years, newest first, stopping at the first gap."""
         ends = sorted((d for d in self.years if d <= end + _SLACK), reverse=True)
-        out: list[float] = []
+        out: list[tuple[date, float]] = []
         previous: date | None = None
         for day in ends:
             if previous is not None and (previous - day).days not in _YEAR:
                 if (previous - day).days < _YEAR.start:
                     continue
                 break
-            out.append(self.years[day])
+            out.append((day, self.years[day]))
             previous = day
             if len(out) == count:
                 break
@@ -317,18 +317,24 @@ def _summarise(
     year = {name: series.trailing_year(end) for name, series in flows.items()}
     cash_flow, capex = flows["operating_cash_flow"], flows["capex"]
     prior_cash_flow = cash_flow.trailing_year(a_year_ago)
-    fcf_years = tuple(
-        cfo - spent
-        for cfo, spent in zip(
-            cash_flow.recent_years(end, 5), capex.recent_years(end, 5), strict=False
-        )
-    )
+    fcf_years: list[float] = []
+    for year_end, generated in cash_flow.recent_years(end, 5):
+        spent = _lookup(capex.years, year_end)
+        if spent is None:
+            break
+        fcf_years.append(generated - spent)
 
     growth: list[float | None] = []
     for back in range(5):
         when = end - timedelta(days=round(91.25 * back))
         now, then = revenue.quarter(when), revenue.quarter(when - timedelta(days=364))
         growth.append(now / then - 1 if now is not None and then is not None and then > 0 else None)
+
+    debt_due = balance("debt_due")
+    if debt_due is None:
+        parts = [balance("debt_due_long_term"), balance("debt_due_short_term")]
+        reported = [part for part in parts if part is not None]
+        debt_due = sum(reported) if reported else None
 
     diluted = flow(DILUTED_SHARES, additive=False)
     return Fundamentals(
@@ -350,10 +356,8 @@ def _summarise(
         one_off_gains=year["one_off_gains"],
         cash=balance("cash"),
         short_term_investments=balance("short_term_investments"),
-        debt_current=balance("debt_current"),
-        debt=_total_debt(
-            balance("debt_total"), balance("debt_current"), balance("debt_noncurrent")
-        ),
+        debt_current=debt_due,
+        debt=_total_debt(balance("debt_total"), debt_due, balance("debt_later")),
         equity=balance("equity"),
         liabilities=balance("liabilities"),
         shares=shares[1] if shares else None,
@@ -361,18 +365,17 @@ def _summarise(
         diluted_shares=_share_average(diluted, end),
         diluted_shares_prior=_share_average(diluted, a_year_ago),
         revenue_growth_by_quarter=tuple(growth),
-        annual_revenue=revenue.recent_years(end, 5),
-        annual_free_cash_flow=fcf_years,
+        annual_revenue=tuple(value for _, value in revenue.recent_years(end, 5)),
+        annual_free_cash_flow=tuple(fcf_years),
     )
 
 
-def _total_debt(
-    total: float | None, current: float | None, noncurrent: float | None
-) -> float | None:
-    """Total debt, using whichever reported combination gives the larger figure."""
-    parts = None
-    if noncurrent is not None:
-        parts = noncurrent + (current or 0.0)
+def _total_debt(total: float | None, due: float | None, later: float | None) -> float | None:
+    """Total debt, but only when every part of it was reported.
+
+    One half on its own would understate what is owed, so it counts as unknown.
+    """
+    parts = due + later if due is not None and later is not None else None
     candidates = [x for x in (total, parts) if x is not None]
     return max(candidates) if candidates else None
 

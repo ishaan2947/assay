@@ -69,15 +69,18 @@ BALANCES: Final[dict[str, tuple[str, ...]]] = {
         "MarketableSecuritiesCurrent",
         "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
     ),
-    "debt_current": (
-        "DebtCurrent",
+    "debt_due": ("DebtCurrent",),
+    "debt_due_long_term": (
         "LongTermDebtAndCapitalLeaseObligationsCurrent",
         "LongTermDebtCurrent",
-        "ShortTermBorrowings",
+        "ConvertibleNotesPayableCurrent",
+        "NotesPayableCurrent",
     ),
-    "debt_noncurrent": (
+    "debt_due_short_term": ("ShortTermBorrowings", "CommercialPaper", "LinesOfCreditCurrent"),
+    "debt_later": (
         "LongTermDebtAndCapitalLeaseObligations",
         "LongTermDebtNoncurrent",
+        "ConvertibleNotesPayableNoncurrent",
     ),
     "debt_total": ("DebtLongtermAndShorttermCombinedAmount", "LongTermDebt"),
     "equity": (
