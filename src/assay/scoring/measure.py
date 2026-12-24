@@ -26,6 +26,7 @@ MIN_PEERS = 12
 MIN_HISTORY_MONTHS = 36
 _WORST_TAX_RATE = 0.5
 _FEDERAL_TAX_RATE = 0.21  # For a company that made no taxable profit.
+_MIN_SHARE_AGREEMENT = 0.8
 
 
 def _ratio(top: float | None, bottom: float | None) -> float | None:
@@ -106,12 +107,25 @@ def _earnings_yield(operating_income: float | None, enterprise_value: float) -> 
     return operating_income / enterprise_value
 
 
-def valuation(f: Fundamentals, history: PriceHistory, day: date) -> Valuation | None:
-    close = history.close_on(day)
-    debt = debt_ceiling(f)
-    if close is None or f.shares is None or f.shares_on is None or debt is None:
+def share_count(f: Fundamentals, history: PriceHistory) -> float | None:
+    """Shares in issue, in today's units, but only when two separate reports of it agree.
+
+    Companies with several share classes sometimes report just one of them, which would make the
+    whole company look absurdly cheap. The average used for earnings per share covers every class,
+    so a count well below it is not believed. When both hold up, the larger is used.
+    """
+    if f.shares is None or f.shares_on is None or f.diluted_shares is None:
         return None
-    market_value = close * f.shares * history.factor_on(f.shares_on)
+    issued = f.shares * history.factor_on(f.shares_on)
+    average = f.diluted_shares * history.factor_on(f.period_end)
+    return max(issued, average) if issued >= _MIN_SHARE_AGREEMENT * average > 0 else None
+
+
+def valuation(f: Fundamentals, history: PriceHistory, day: date) -> Valuation | None:
+    close, shares, debt = history.close_on(day), share_count(f, history), debt_ceiling(f)
+    if close is None or shares is None or debt is None:
+        return None
+    market_value = close * shares
     enterprise_value = market_value + debt - (liquid_funds(f) or 0.0)
     if market_value <= 0:
         return None

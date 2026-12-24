@@ -94,3 +94,20 @@ def test_a_trade_is_invisible_until_it_is_filed() -> None:
 def test_old_trades_drop_out_of_the_window() -> None:
     assert summarise(read(), date(2026, 5, 30), 90).buyers == 1
     assert summarise(read(), date(2026, 5, 31), 90).buyers == 0
+
+
+def test_one_purchase_reported_by_a_fund_and_its_manager_is_one_buyer() -> None:
+    twice = [*read(owner=501), *read(owner=502)]
+    activity = summarise(twice, DAY, 90)
+    assert (activity.buyers, activity.bought) == (1, pytest.approx(412_500))
+    sales = [*read(owner=501, code="S"), *read(owner=502, code="S")]
+    assert summarise(sales, DAY, 90).sold == pytest.approx(825_000)
+
+
+def test_a_corrected_filing_never_adds_to_the_original() -> None:
+    original = read(shares=10_000)
+    fixed = parse_form4(form4(shares=4_000, document_type="4/A"), FILED, "0000000001-26-000002")
+    assert fixed[0].amended
+    assert summarise([*original, *fixed], DAY, 90).bought == pytest.approx(4_000 * 41.25)
+    bigger = parse_form4(form4(shares=90_000, document_type="4/A"), FILED, "0000000001-26-000003")
+    assert summarise([*original, *bigger], DAY, 90).bought == pytest.approx(412_500)

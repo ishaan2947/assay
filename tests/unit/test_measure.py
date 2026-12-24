@@ -221,3 +221,28 @@ def test_conviction() -> None:
 def test_climbing_out_of_a_loss_is_not_growth() -> None:
     recovering = dataclasses.replace(NOW, operating_income_prior=-5e8)
     assert measure.momentum(recovering)["operating_income_growth"] is None
+
+
+def test_a_share_count_that_covers_one_class_only_is_not_believed() -> None:
+    assert NOW.shares is not None
+    history = prices(50, 50)
+    whole = measure.valuation(NOW, history, DAY)
+    assert whole is not None
+    one_class = dataclasses.replace(NOW, shares=NOW.shares * 0.4)
+    assert measure.valuation(one_class, history, DAY) is None
+    more = dataclasses.replace(NOW, shares=NOW.shares * 2)
+    assert measure.valuation(more, history, DAY).market_value == pytest.approx(  # type: ignore[union-attr]
+        50 * NOW.shares * 2
+    )
+
+
+def test_a_split_after_the_quarter_does_not_look_like_a_missing_share_class() -> None:
+    """The average is from before a 2-for-1 split and the cover page count from after it."""
+    assert NOW.shares is not None
+    assert NOW.shares_on is not None
+    days = [NOW.period_end - timedelta(days=9), NOW.shares_on, DAY]
+    history = PriceHistory.build(days, [50, 50, 50], [2, 1, 1])
+    split = dataclasses.replace(NOW, shares=NOW.shares * 2)
+    now = measure.valuation(split, history, DAY)
+    assert now is not None
+    assert now.market_value == pytest.approx(50 * NOW.diluted_shares * 2)  # type: ignore[operator]

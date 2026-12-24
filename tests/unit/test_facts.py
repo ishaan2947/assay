@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
+import json
 from datetime import date, timedelta
 from typing import Any
 
@@ -125,3 +127,30 @@ def test_fiscal_calendars_that_drift_still_line_up() -> None:
     seen = view(date(2022, 6, 1), FactBook.from_json(payload))
     assert seen.revenue == pytest.approx(108 + 109 + 110 + 111)
     assert seen.revenue_prior == pytest.approx(104 + 105 + 106 + 107)
+
+
+def test_the_cached_form_loses_nothing() -> None:
+    again = FactBook.from_compact(json.loads(json.dumps(BOOK.to_compact())))
+    assert again == BOOK
+    assert BOOK.last_report == FILER.filed(23)
+
+
+def test_a_shorter_timeline_ends_the_same_way() -> None:
+    since = date(2022, 6, 1)
+    whole, recent = list(BOOK.timeline()), list(BOOK.timeline(since=since))
+    assert recent[0].filed <= since
+    assert len(recent) < len(whole)
+    ignoring = {"reported_on": date.min}
+    assert [dataclasses.replace(v, **ignoring) for v in recent] == [
+        dataclasses.replace(v, **ignoring) for v in whole[-len(recent) :]
+    ]
+
+
+def test_foreign_filers_have_no_quarterly_report() -> None:
+    payload = FILER.payload()
+    for taxonomy in payload["facts"].values():
+        for body in taxonomy.values():
+            for rows in body["units"].values():
+                for row in rows:
+                    row["form"] = "20-F"
+    assert FactBook.from_json(payload).last_report is None

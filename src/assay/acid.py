@@ -17,6 +17,7 @@ import numpy as np
 from assay.config import Acid, LayerName
 from assay.data.edgar import Company, Filing
 from assay.data.facts import Fundamentals
+from assay.data.http import ProviderError
 from assay.data.prices import PriceHistory
 from assay.scoring.measure import Valuation, debt_ceiling, liquid_funds
 
@@ -40,6 +41,9 @@ class Reaction:
     finding: str
     layer: LayerName  # The stratum a veto breaks.
     url: str | None = None
+    strain: float = (
+        0.0  # How near a pass came to a veto, from 0 (nowhere near) to 1 (at the limit).
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -87,7 +91,11 @@ def dilution(s: Sample, rules: Acid) -> Reaction:
         )
     change = "fell" if grew < 0 else "grew"
     return Reaction(
-        "dilution", "pass", f"Share count {change} {abs(grew) * 100:.1f}% in a year", "momentum"
+        "dilution",
+        "pass",
+        f"Share count {change} {abs(grew) * 100:.1f}% in a year",
+        "momentum",
+        strain=max(0.0, grew) / rules.max_share_growth,
     )
 
 
@@ -227,6 +235,7 @@ def debt_due(s: Sample, rules: Acid) -> Reaction:
         "pass",
         f"{_money(due)} of debt due within a year, {_money(means)} to meet it",
         "quality",
+        strain=due / means / rules.max_debt_due_to_liquidity if means > 0 else 0.0,
     )
 
 
@@ -254,6 +263,7 @@ def interest_cover(s: Sample, rules: Acid) -> Reaction:
         "pass",
         f"Operating profit covers interest {min(cover, 99):.0f} times{assumed}",
         "quality",
+        strain=rules.min_interest_cover / cover,
     )
 
 
@@ -285,7 +295,11 @@ def value_trap(s: Sample, rules: Acid) -> Reaction:
         )
     word = "up" if change >= 0 else "down"
     return Reaction(
-        "value_trap", "pass", f"Revenue {word} {_percent(abs(change))} over the last year", "value"
+        "value_trap",
+        "pass",
+        f"Revenue {word} {_percent(abs(change))} over the last year",
+        "value",
+        strain=min(1.0, max(0.0, -change) / rules.trap_revenue_fall),
     )
 
 
@@ -306,6 +320,9 @@ def one_off_earnings(s: Sample, rules: Acid) -> Reaction:
             return Reaction(test, "veto", text, "value")
         if (net - pretax) / pretax > rules.max_one_off_share:
             return Reaction(test, "veto", "A tax windfall inflated net profit", "value")
+        if outside > 0:
+            text = f"{_percent(outside)} of pre-tax profit came from outside the business"
+            return Reaction(test, "pass", text, "value", strain=outside / rules.max_one_off_share)
     return Reaction(test, "pass", "Profit came from operations and cash", "value")
 
 
@@ -336,7 +353,11 @@ def imminent_earnings(s: Sample, rules: Acid) -> Reaction:
             "imminent_earnings", "veto", f"Results are expected around {due:%d %b %Y}", "momentum"
         )
     return Reaction(
-        "imminent_earnings", "pass", f"Next results expected in about {days} days", "momentum"
+        "imminent_earnings",
+        "pass",
+        f"Next results expected in about {days} days",
+        "momentum",
+        strain=rules.earnings_blackout_days / days,
     )
 
 
@@ -386,19 +407,11 @@ def fresh_shock(s: Sample, rules: Acid) -> Reaction:
         return Reaction("fresh_shock", "unknown", "No price when it last reported", "dislocation")
     before = 1 - float(at_report.close[-1]) / float(at_report.close.max())
     share = min(1.0, max(0.0, before / depth))
+    text = f"{_percent(1 - share)} of its fall came after the last report"
     if share < rules.min_fall_before_report:
-        return Reaction(
-            "fresh_shock",
-            "veto",
-            f"{_percent(1 - share)} of its fall came after the last report",
-            "dislocation",
-        )
-    return Reaction(
-        "fresh_shock",
-        "pass",
-        f"{_percent(share)} of its fall came before the last report",
-        "dislocation",
-    )
+        return Reaction("fresh_shock", "veto", text, "dislocation")
+    strain = (1 - share) / (1 - rules.min_fall_before_report)
+    return Reaction("fresh_shock", "pass", text, "dislocation", strain=strain)
 
 
 TESTS: tuple[Callable[[Sample, Acid], Reaction], ...] = (
@@ -421,4 +434,11 @@ TESTS: tuple[Callable[[Sample, Acid], Reaction], ...] = (
 
 def run(sample: Sample, rules: Acid) -> tuple[Reaction, ...]:
     """Pour every acid on the sample. All tests run, so the record shows every failure."""
-    return tuple(test(sample, rules) for test in TESTS)
+    reactions = []
+    for test in TESTS:
+        try:
+            reactions.append(test(sample, rules))
+        except ProviderError:
+            text = "A filing it needs could not be fetched"
+            reactions.append(Reaction(test.__name__, "unknown", text, "quality"))
+    return tuple(reactions)

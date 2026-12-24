@@ -13,7 +13,7 @@ from html import escape
 import resvg_py
 
 from assay.config import LayerName
-from assay.core_sample.core import RUN_CM, CoreSpec, draw
+from assay.core_sample.core import RUN_CM, CoreSpec, draw, in_tenths
 from assay.core_sample.geometry import num
 from assay.core_sample.lettering import Engraver, shorten
 from assay.core_sample.lithology import ROCKS
@@ -59,7 +59,7 @@ def describe(spec: CoreSpec, title: str) -> str:
     layers = ", ".join(f"{LABELS[s.layer]} {s.score:.0f}" for s in reversed(spec.strata))
     reasons = "; ".join(f.label for f in spec.fractures)
     broken = f" Broken by: {reasons}." if reasons else " No fractures."
-    return f"{title}. {spec.recovered:.1f} of 100 cm recovered. {layers}.{broken}"
+    return f"{title}. {in_tenths(spec.recovered)} of 100 cm recovered. {layers}.{broken}"
 
 
 def _scale(ink: Engraver, bar: float) -> str:
@@ -91,7 +91,7 @@ def plate(
     scale = _scale(ink, bar)
 
     reached = spec.recovered >= bar
-    grade = f"{spec.recovered:.1f}"
+    grade = in_tenths(spec.recovered)
     ink.write(grade, WIDTH - 32, 64, 50, GOLD if reached else PAINT, face="wide", anchor="end")
     ink.write("cm of core recovered", _CORE_X - 84, 42, 21, PAINT)
     ink.write(f"strike bar {bar:g} of 100", _CORE_X - 84, 66, 18, GOLD)

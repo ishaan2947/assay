@@ -7,6 +7,10 @@
 # A "ramp" is written [zero, full]. At or below `zero` the evidence earns nothing, at `full` it earns
 # all of its points, and in between it is a straight line. When `zero` is larger than `full`, lower
 # values are better. Missing evidence always earns nothing.
+#
+# Before it is scored, a measurement is rounded to its `step`, always in the unflattering direction.
+# Those rounded figures are the ones published, so anybody can recompute a score from its page. The
+# coarse steps on price-based evidence also mean no licensed share price can be worked back out.
 
 [survey]
 # The gate a stock must pass before it is drilled at all.
@@ -22,51 +26,55 @@ excluded_sic_ranges = [[6000, 6411], [6500, 6799]]
 [layers.quality]                 # Bedrock: is this a good business?
 strong = 70
 [layers.quality.evidence]
-roic                 = { points = 25, ramp = [0.08, 0.25] }  # After-tax return on invested capital.
-fcf_margin           = { points = 20, ramp = [0.03, 0.20] }  # Free cash flow / revenue, trailing year.
-fcf_years_positive   = { points = 15, ramp = [3.0, 5.0] }    # Of the last five fiscal years.
-operating_margin     = { points = 15, ramp = [0.05, 0.25] }
-cash_conversion      = { points = 10, ramp = [0.7, 1.2] }    # Operating cash flow / net income.
-net_debt_to_ebitda   = { points = 15, ramp = [3.0, 0.5] }
+roic                    = { points = 25, ramp = [0.08, 0.25], step = 0.001 }  # After-tax return on invested capital.
+fcf_margin              = { points = 20, ramp = [0.03, 0.20], step = 0.001 }  # Free cash flow / revenue, trailing year.
+fcf_years_positive      = { points = 15, ramp = [3.0, 5.0], step = 1 }  # Of the last five fiscal years.
+operating_margin        = { points = 15, ramp = [0.05, 0.25], step = 0.001 }
+cash_conversion         = { points = 10, ramp = [0.7, 1.2], step = 0.01 }  # Operating cash flow / net income.
+net_debt_to_ebitda      = { points = 15, ramp = [3.0, 0.5], step = 0.1 }
 
 [layers.value]                   # Limestone: is it cheap against its own past and its peers?
 strong = 70
 [layers.value.evidence]
-own_ev_ebit_pct      = { points = 20, ramp = [50.0, 10.0] }  # Percentile within its own five years.
-own_fcf_yield_pct    = { points = 20, ramp = [50.0, 90.0] }
-sector_ebit_yield_pct = { points = 20, ramp = [50.0, 90.0] } # Percentile among sector peers.
-sector_fcf_yield_pct = { points = 20, ramp = [50.0, 90.0] }
-fcf_yield            = { points = 20, ramp = [0.04, 0.12] }
+own_ev_ebit_pct         = { points = 20, ramp = [50.0, 10.0], step = 1 }  # Percentile within its own five years.
+own_fcf_yield_pct       = { points = 20, ramp = [50.0, 90.0], step = 1 }
+sector_ebit_yield_pct   = { points = 20, ramp = [50.0, 90.0], step = 1 }  # Percentile among sector peers.
+sector_fcf_yield_pct    = { points = 20, ramp = [50.0, 90.0], step = 1 }
+fcf_yield               = { points = 20, ramp = [0.04, 0.12], step = 0.01 }
 
 [layers.dislocation]             # Breccia: has the price broken away from the business?
 strong = 70
 [layers.dislocation.evidence]
-price_vs_business_gap = { points = 60, ramp = [0.15, 0.50] } # Drawdown minus worst fundamental fall.
-sector_relative_fall = { points = 25, ramp = [0.05, 0.30] }  # Drawdown beyond the sector's median.
-sessions_since_low   = { points = 15, ramp = [5.0, 20.0] }   # No fresh 52-week low lately.
+price_vs_business_gap   = { points = 60, ramp = [0.15, 0.50], step = 0.01 }  # Drawdown minus worst fundamental fall.
+sector_relative_fall    = { points = 25, ramp = [0.05, 0.30], step = 0.01 }  # Drawdown beyond the sector's median.
+sessions_since_low      = { points = 15, ramp = [5.0, 20.0], step = 1 }  # No fresh 52-week low lately.
 
 [layers.conviction]              # Conglomerate: are several insiders buying with their own money?
 strong = 70
 window_days = 90
 [layers.conviction.evidence]
-distinct_buyers      = { points = 35, ramp = [1.0, 4.0] }    # One buyer is not a cluster.
-dollars_bought_log10 = { points = 25, ramp = [5.0, 6.5] }    # $100 thousand up to about $3 million.
-senior_buyers        = { points = 15, ramp = [0.0, 1.0] }    # Chief executive, finance chief or chair.
-median_stake_increase = { points = 10, ramp = [0.02, 0.25] }
-buy_share_of_flow    = { points = 15, ramp = [0.5, 0.95] }   # Bought / (bought + sold).
+distinct_buyers         = { points = 35, ramp = [1.0, 4.0], step = 1 }  # One buyer is not a cluster.
+dollars_bought_log10    = { points = 25, ramp = [5.0, 6.5], step = 0.01 }  # $100 thousand up to about $3 million.
+senior_buyers           = { points = 15, ramp = [0.0, 1.0], step = 1 }  # Chief executive, finance chief or chair.
+median_stake_increase   = { points = 10, ramp = [0.02, 0.25], step = 0.01 }
+buy_share_of_flow       = { points = 15, ramp = [0.5, 0.95], step = 0.01 }  # Bought / (bought + sold).
 
 [layers.momentum]                # Greensand: is the business itself improving?
 strong = 70
 [layers.momentum.evidence]
-revenue_growth       = { points = 20, ramp = [0.0, 0.15] }   # Latest quarter against a year earlier.
-revenue_acceleration = { points = 15, ramp = [0.0, 0.05] }
-operating_margin_change = { points = 25, ramp = [0.0, 0.03] } # Trailing year against the year before.
-operating_income_growth = { points = 25, ramp = [0.0, 0.25] }
-quarters_growing     = { points = 15, ramp = [2.0, 4.0] }    # Of the last four.
+revenue_growth          = { points = 20, ramp = [0.0, 0.15], step = 0.001 }  # Latest quarter against a year earlier.
+revenue_acceleration    = { points = 15, ramp = [0.0, 0.05], step = 0.001 }
+operating_margin_change = { points = 25, ramp = [0.0, 0.03], step = 0.001 }  # Trailing year against the year before.
+operating_income_growth = { points = 25, ramp = [0.0, 0.25], step = 0.01 }
+quarters_growing        = { points = 15, ramp = [2.0, 4.0], step = 1 }  # Of the last four.
 
 [composite]
 # How much each layer counts towards the overall grade. Must add up to 100.
 weights = { quality = 25, value = 20, dislocation = 20, conviction = 15, momentum = 20 }
+
+[specimen]
+exceptional = 85                 # A layer scoring this much carries gold, one vein for each piece of
+max_veins = 3                    # evidence that earned full marks, up to this many.
 
 [finalists]
 # Good enough to be worth destroying: these go to the acid test and into the public core library.

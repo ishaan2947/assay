@@ -21,6 +21,11 @@ INK = "#17160f"
 RUN_CM = 100.0
 
 
+def in_tenths(centimetres: float) -> str:
+    """A grade or length to one decimal, rounded down so it never looks better than it is."""
+    return f"{math.floor(centimetres * 10 + 1e-6) / 10:.1f}"
+
+
 @dataclass(frozen=True, slots=True)
 class Stratum:
     layer: LayerName

@@ -11,6 +11,7 @@ from assay import acid
 from assay.config import load
 from assay.data.edgar import Company, Filing
 from assay.data.facts import FactBook
+from assay.data.http import ProviderError
 from assay.data.prices import PriceHistory
 from assay.scoring.measure import valuation
 from tests.fixtures.filer import steady_grower
@@ -212,3 +213,22 @@ def test_every_finding_is_short_enough_to_read() -> None:
     )
     for reaction in (*acid.run(sample(), RULES), *acid.run(worst, RULES)):
         assert len(reaction.finding) <= 80, reaction.finding
+
+
+def test_an_unreadable_filing_is_unknown_not_fatal() -> None:
+    def refuse(_: Filing) -> str:
+        raise ProviderError("SEC EDGAR", "HTTP 503")
+
+    s = dataclasses.replace(sample(filing("424B5", 20)), read=refuse)
+    result = verdicts(s)
+    assert result["offering"] == "unknown"
+    assert result["going_concern"] == "unknown"
+    assert result["dilution"] == "pass"
+
+
+def test_strain_shows_which_test_came_closest() -> None:
+    close = sample(diluted_shares=104e6, diluted_shares_prior=100e6)
+    strain = {r.test: r.strain for r in acid.run(close, RULES)}
+    assert max(strain, key=strain.__getitem__) == "dilution"
+    assert strain["dilution"] == pytest.approx(0.8)
+    assert all(0 <= value <= 1 for value in strain.values())

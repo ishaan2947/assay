@@ -24,6 +24,9 @@ _QUARTER = range(75, 121)  # Retailers use 12- and 16-week quarters.
 _YEAR = range(345, 386)
 _SLACK = timedelta(days=7)
 
+#: Reports by US companies that file every quarter. Foreign companies use other forms.
+REPORTS = frozenset({"10-K", "10-Q", "10-KT", "10-QT"})
+
 Period = tuple[date, date]
 
 
@@ -80,6 +83,18 @@ class Fundamentals:
     revenue_growth_by_quarter: tuple[float | None, ...] = ()  # Newest first, year on year.
     annual_revenue: tuple[float, ...] = ()  # Newest first.
     annual_free_cash_flow: tuple[float, ...] = ()  # Newest first.
+
+
+def _without_repeats(rows: list[Fact]) -> list[Fact]:
+    """Facts in filing order, leaving out later reports that merely repeat a known figure."""
+    latest: dict[tuple[date | None, date], float] = {}
+    out = []
+    for fact in sorted(rows, key=lambda f: f.filed):
+        period = (fact.start, fact.end)
+        if latest.get(period) != fact.value:
+            latest[period] = fact.value
+            out.append(fact)
+    return out
 
 
 def _near(day: date, target: date) -> bool:
@@ -227,11 +242,13 @@ class FactBook:
     cik: int
     name: str
     facts: dict[str, list[Fact]]
+    last_report: date | None = None  # When the newest quarterly or annual report here was filed.
 
     @classmethod
     def from_json(cls, payload: Mapping[str, Any]) -> FactBook:
         """Read the SEC's companyfacts format, keeping only the tags ASSAY uses."""
         facts: dict[str, list[Fact]] = {}
+        last_report: date | None = None
         for taxonomy in ("dei", "us-gaap"):
             for tag, body in payload.get("facts", {}).get(taxonomy, {}).items():
                 if tag not in WANTED_TAGS:
@@ -239,22 +256,58 @@ class FactBook:
                 for unit, rows in body.get("units", {}).items():
                     if unit not in ("USD", "shares"):
                         continue
-                    facts.setdefault(tag, []).extend(
-                        Fact(
-                            start=date.fromisoformat(row["start"]) if "start" in row else None,
-                            end=date.fromisoformat(row["end"]),
-                            value=float(row["val"]),
-                            filed=date.fromisoformat(row["filed"]),
-                        )
-                        for row in rows
-                        if row.get("val") is not None
-                    )
-        for rows in facts.values():
-            rows.sort(key=lambda f: f.filed)
-        return cls(int(payload["cik"]), str(payload.get("entityName", "")), facts)
+                    for row in rows:
+                        if row.get("val") is None:
+                            continue
+                        filed = date.fromisoformat(row["filed"])
+                        start = date.fromisoformat(row["start"]) if "start" in row else None
+                        end = date.fromisoformat(row["end"])
+                        facts.setdefault(tag, []).append(Fact(start, end, float(row["val"]), filed))
+                        if row.get("form") in REPORTS:
+                            last_report = max(last_report or filed, filed)
+        return cls(
+            int(payload["cik"]),
+            str(payload.get("entityName", "")),
+            {tag: _without_repeats(rows) for tag, rows in facts.items()},
+            last_report,
+        )
 
-    def timeline(self, until: date | None = None) -> Iterator[Fundamentals]:
-        """The company as it looked after each filing, oldest first."""
+    def to_compact(self) -> dict[str, Any]:
+        """A small form for the local cache."""
+        return {
+            "cik": self.cik,
+            "name": self.name,
+            "last_report": self.last_report.isoformat() if self.last_report else None,
+            "facts": {
+                tag: [
+                    [f.start.isoformat() if f.start else None, f.end.isoformat(), f.value,
+                     f.filed.isoformat()]
+                    for f in rows
+                ]
+                for tag, rows in self.facts.items()
+            },
+        }  # fmt: skip
+
+    @classmethod
+    def from_compact(cls, payload: Mapping[str, Any]) -> FactBook:
+        day = date.fromisoformat
+        return cls(
+            payload["cik"],
+            payload["name"],
+            {
+                tag: [Fact(day(s) if s else None, day(e), v, day(f)) for s, e, v, f in rows]
+                for tag, rows in payload["facts"].items()
+            },
+            day(payload["last_report"]) if payload["last_report"] else None,
+        )
+
+    def timeline(
+        self, until: date | None = None, since: date | None = None
+    ) -> Iterator[Fundamentals]:
+        """The company as it looked after each filing, oldest first.
+
+        With ``since``, the first view is the one that was current on that day.
+        """
         queue = sorted(
             ((fact.filed, tag, fact) for tag, rows in self.facts.items() for fact in rows),
             key=lambda item: item[0],
@@ -271,6 +324,8 @@ class FactBook:
                 _, tag, fact = queue[i]
                 known.setdefault(tag, _Tag()).learn(fact)
                 i += 1
+            if since is not None and i < len(queue) and queue[i][0] <= since:
+                continue
             shares = self._shares(known) or shares
             view = _summarise(known, day, shares, first_seen)
             if view is not None:

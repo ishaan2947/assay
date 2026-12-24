@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from assay.config import LAYER_NAMES, load
-from assay.scoring.grading import grade, ramp, score_layer
+from assay.scoring.grading import grade, ramp, rounded, score_layer
 
 CFG = load()
 number = st.one_of(
@@ -85,3 +85,24 @@ def test_perfect_and_absent_evidence() -> None:
 def test_unknown_evidence_is_a_bug_not_a_bonus() -> None:
     with pytest.raises(KeyError, match="vibes"):
         score_layer("quality", CFG.layers["quality"], {"vibes": 100.0})
+
+
+@given(st.sampled_from(LAYER_NAMES), st.data())
+def test_rounding_never_flatters(name: Any, data: st.DataObject) -> None:
+    key = data.draw(st.sampled_from(sorted(CFG.layers[name].evidence)))
+    rule = CFG.layers[name].evidence[key]
+    value = data.draw(st.floats(min(rule.ramp) * 2 - 1, max(rule.ramp) * 2 + 1))
+    kept = rounded(value, rule)
+    assert abs(kept - value) <= rule.step * 1.001
+    assert ramp(kept, *rule.ramp) <= ramp(value, *rule.ramp) + 1e-9
+
+
+def test_every_score_can_be_recomputed_from_what_is_published() -> None:
+    measured: dict[Any, Any] = {
+        name: {k: sum(r.ramp) / 2 + r.step * 0.37 for k, r in CFG.layers[name].evidence.items()}
+        for name in LAYER_NAMES
+    }
+    first = grade(CFG, measured)
+    published = {layer.layer: {f.name: f.value for f in layer.findings} for layer in first.layers}
+    assert grade(CFG, published) == first
+    assert all(layer.score == int(layer.score) for layer in first.layers)

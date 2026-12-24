@@ -34,11 +34,14 @@ class _Section(BaseModel):
 class Evidence(_Section):
     points: Annotated[float, Field(gt=0)]
     ramp: tuple[float, float]
+    step: Annotated[float, Field(gt=0)]
 
     @model_validator(mode="after")
-    def _ramp_has_a_slope(self) -> Self:
+    def _ramp_can_be_climbed(self) -> Self:
         if self.ramp[0] == self.ramp[1]:
             raise ValueError("a ramp needs two different ends")
+        if any(abs(end / self.step - round(end / self.step)) > 1e-6 for end in self.ramp):
+            raise ValueError("both ends of a ramp must be whole numbers of steps")
         return self
 
 
@@ -77,6 +80,11 @@ class Composite(_Section):
         if abs(sum(self.weights.values()) - 100) > 1e-9:
             raise ValueError("composite weights must add up to 100")
         return self
+
+
+class Specimen(_Section):
+    exceptional: Percent
+    max_veins: PositiveInt
 
 
 class Finalists(_Section):
@@ -147,6 +155,7 @@ class Config(_Section):
     survey: Survey
     layers: dict[LayerName, Layer]
     composite: Composite
+    specimen: Specimen
     finalists: Finalists
     acid: Acid
     strike: Strike

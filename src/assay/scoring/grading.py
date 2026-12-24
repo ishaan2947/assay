@@ -10,7 +10,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from assay.config import LAYER_NAMES, Config, Layer, LayerName
+from assay.config import LAYER_NAMES, Config, Evidence, Layer, LayerName
 
 Measurements = Mapping[str, float | None]
 
@@ -62,8 +62,16 @@ def ramp(value: float, zero: float, full: float) -> float:
     return min(1.0, max(0.0, (value - zero) / (full - zero)))
 
 
-def _usable(value: float | None) -> float | None:
-    return value if value is not None and math.isfinite(value) else None
+def rounded(value: float, rule: Evidence) -> float:
+    """Round to the rule's step, always towards the end of the ramp that earns nothing."""
+    zero, full = rule.ramp
+    steps = value / rule.step
+    whole = math.floor(steps + 1e-9) if full > zero else math.ceil(steps - 1e-9)
+    return round(whole * rule.step, 10)
+
+
+def _usable(value: float | None, rule: Evidence) -> float | None:
+    return rounded(value, rule) if value is not None and math.isfinite(value) else None
 
 
 def score_layer(name: LayerName, rules: Layer, measured: Measurements) -> LayerScore:
@@ -72,11 +80,11 @@ def score_layer(name: LayerName, rules: Layer, measured: Measurements) -> LayerS
         raise KeyError(f"{name} has no rule for {', '.join(sorted(unknown))}")
     findings = []
     for key, rule in rules.evidence.items():
-        value = _usable(measured.get(key))
+        value = _usable(measured.get(key), rule)
         credit = 0.0 if value is None else ramp(value, *rule.ramp)
         findings.append(Finding(key, value, round(rule.points * credit, 4), rule.points))
-    # Rounded before it is judged, so the number people see is the number that was tested.
-    score = round(sum(f.earned for f in findings), 1)
+    # Rounded down before it is judged, so the number people see is the number that was tested.
+    score = float(math.floor(sum(f.earned for f in findings) + 1e-6))
     coverage = round(sum(f.possible for f in findings if not f.is_missing) / 100, 4)
     return LayerScore(name, score, coverage, score >= rules.strong, tuple(findings))
 
@@ -88,4 +96,4 @@ def grade(config: Config, measured: Mapping[LayerName, Measurements]) -> Grade:
     )
     weights = config.composite.weights
     total = sum(layer.score * weights[layer.layer] for layer in layers) / 100
-    return Grade(layers, round(total, 1))
+    return Grade(layers, round(total, 2))

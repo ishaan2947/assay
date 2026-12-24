@@ -13,6 +13,8 @@ from datetime import date
 from html import unescape
 from typing import Any
 
+import httpx
+
 from assay.data.http import NotFoundError, PoliteClient, ProviderError
 
 DATA = "https://data.sec.gov"
@@ -152,28 +154,39 @@ class Edgar:
     def client(self) -> PoliteClient:
         return self._client
 
+    def _get(self, url: str) -> httpx.Response:
+        try:
+            return self._client.request("GET", url)
+        except ProviderError as error:
+            if "Undeclared Automated Tool" in error.body:
+                raise MissingContactError(
+                    "The SEC refused the contact address in SEC_CONTACT_EMAIL. "
+                    "It needs a real one that can receive mail."
+                ) from error
+            raise
+
     def listings(self) -> list[Listing]:
-        return parse_listings(self._client.get_json(f"{WWW}/files/company_tickers_exchange.json"))
+        return parse_listings(self._get(f"{WWW}/files/company_tickers_exchange.json").json())
 
     def company_facts(self, cik: int) -> dict[str, Any] | None:
         """Raw XBRL facts, or None for a company that has never filed any."""
         try:
-            payload: dict[str, Any] = self._client.get_json(
+            payload: dict[str, Any] = self._get(
                 f"{DATA}/api/xbrl/companyfacts/CIK{cik:010d}.json"
-            )
+            ).json()
         except NotFoundError:
             return None
         return payload
 
     def company(self, cik: int) -> Company:
-        return Company.from_json(self._client.get_json(f"{DATA}/submissions/CIK{cik:010d}.json"))
+        return Company.from_json(self._get(f"{DATA}/submissions/CIK{cik:010d}.json").json())
 
     def index(self, day: date) -> list[IndexRow] | None:
         """Everything filed on ``day``, or None if that index has not been published."""
         quarter = (day.month - 1) // 3 + 1
         url = f"{WWW}/Archives/edgar/daily-index/{day.year}/QTR{quarter}/master.{day:%Y%m%d}.idx"
         try:
-            text = self._client.get_text(url)
+            text = self._get(url).text
         except NotFoundError:
             return None
         except ProviderError as error:
@@ -181,16 +194,11 @@ class Edgar:
             # visitor it has turned away. Only the first of those means "not published".
             if error.status == 403 and "AccessDenied" in error.body:
                 return None
-            if "Undeclared Automated Tool" in error.body:
-                raise MissingContactError(
-                    "The SEC refused the contact address in SEC_CONTACT_EMAIL. "
-                    "It needs a real one that can receive mail."
-                ) from error
             raise
         return list(parse_index(text))
 
     def raw(self, row: IndexRow) -> bytes:
-        return self._client.get_bytes(row.url)
+        return self._get(row.url).content
 
     def text(self, filing: Filing) -> str:
-        return plain_text(self._client.get_text(filing.url))
+        return plain_text(self._get(filing.url).text)
